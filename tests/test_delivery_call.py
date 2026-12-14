@@ -238,6 +238,7 @@ async def test_interrupted_during_pause_keeps_only_heard_text():
         "May I know by when you expect to make the repayment so I can update your account?",
     )
     tm = TaskManager.__new__(TaskManager)
+    tm.natural_delivery = True
     tm.interruption_manager = InterruptionManager()
     history = ConversationHistory()
     history.append_user("i lost my job last month")

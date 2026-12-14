@@ -182,7 +182,7 @@ class StreamSynthesizer(BaseSynthesizer):
 
         end_of_llm_stream = meta_info.get("end_of_llm_stream", False)
         self.sender_task = asyncio.create_task(
-            self.sender(self._sender_text(text), meta_info.get("sequence_id"), end_of_llm_stream)
+            self.sender(self._sender_text(text, meta_info), meta_info.get("sequence_id"), end_of_llm_stream)
         )
         self.text_queue.append(meta_info)
 
@@ -229,7 +229,7 @@ class StreamSynthesizer(BaseSynthesizer):
         """Provider-specific hook called during push before sender is created."""
         pass
 
-    def _sender_text(self, text):
+    def _sender_text(self, text, meta_info):
         """Provider-specific hook: the text handed to sender(). Unchanged by default."""
         return text
 

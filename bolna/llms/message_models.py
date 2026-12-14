@@ -37,6 +37,7 @@ INTERNAL_MESSAGE_KEYS = frozenset(
         "message_category",
         "exclude_from_llm",
         "exclude_from_transcript",
+        "delivery",
     }
 )
 

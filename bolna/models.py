@@ -293,6 +293,8 @@ class CartesiaConfig(StandardVoiceConfig):
     pronunciation_dict_id: Optional[str] = None
     # Set on save from the customer's dictionary contents: Cartesia edits keep the ID, so cached clips key on this.
     pronunciation_dict_fingerprint: Optional[str] = None
+    # Let the LLM label how a reply is voiced (pace, pauses) and say amounts and references so they can be noted down.
+    natural_delivery: Optional[bool] = False
 
 
 class RimeConfig(StandardVoiceConfig):

@@ -11,6 +11,7 @@ from websockets.exceptions import InvalidHandshake
 
 from .stream_synthesizer import StreamSynthesizer
 from bolna.constants import CARTESIA_VOLUME_MAX, CARTESIA_VOLUME_MIN, CARTESIA_VOLUME_MODELS
+from bolna.helpers.delivery import DeliveryShaper, render
 from bolna.helpers.logger_config import configure_logger
 from bolna.helpers.ssl_context import get_ssl_context
 from bolna.helpers.utils import cartesia_supports_pronunciation_dict
@@ -37,6 +38,7 @@ class CartesiaSynthesizer(StreamSynthesizer):
         speed=1.0,
         volume=1.0,
         pronunciation_dict_id=None,
+        natural_delivery=False,
         **kwargs,
     ):
         super().__init__(
@@ -60,6 +62,10 @@ class CartesiaSynthesizer(StreamSynthesizer):
                 self.pronunciation_dict_id = pronunciation_dict_id
             else:
                 logger.warning(f"Cartesia model {model} does not support pronunciation dictionaries; not sending one")
+        # Voice the LLM's delivery cues (bolna.helpers.delivery); off, every reply is sent as written.
+        self.natural_delivery = natural_delivery
+        self.delivery_shaper = None
+        self.delivery_sequence_id = None
         self.use_mulaw = kwargs.get("use_mulaw", True)  # web/freeswitch pass False → raw PCM @sampling_rate
         self.stream = True
 
@@ -87,9 +93,25 @@ class CartesiaSynthesizer(StreamSynthesizer):
         # WS always requests pcm_mulaw@8kHz (see form_payload)
         return "mulaw"
 
-    def _sender_text(self, text):
-        """Cartesia joins pieces exactly as sent, so restore the space dropped at each LLM cut."""
-        return self.with_cut_space(text)
+    def _sender_text(self, text, meta_info):
+        """Cartesia joins pieces exactly as sent, so restore the space dropped at each LLM cut. An LLM reply is
+        shaped for delivery; canned lines (welcome, handoff) carry no delivery style and go out as written."""
+        text = self.with_cut_space(text)
+        if not self.natural_delivery or "delivery_style" not in meta_info:
+            return text
+        sequence_id = meta_info.get("sequence_id")
+        if self.delivery_shaper is None or self.delivery_sequence_id != sequence_id:
+            self.delivery_shaper = DeliveryShaper(meta_info["delivery_style"], meta_info.get("delivery_repeat", 0))
+            self.delivery_sequence_id = sequence_id
+        plan = self.delivery_shaper.feed(
+            text, meta_info.get("delivery_pauses", ()), meta_info.get("delivery_restyle", ())
+        )
+        if meta_info.get("end_of_llm_stream"):
+            plan += self.delivery_shaper.flush()
+            self.delivery_shaper = None
+        if self.task_manager_instance is not None:
+            self.task_manager_instance.record_delivery_plan(sequence_id, plan)
+        return render(plan, self.provider_name, self.speed)
 
     def _on_push(self, meta_info, text):
         """Fresh context_id on turn/sequence change or after the previous finalized. The handoff
@@ -117,6 +139,8 @@ class CartesiaSynthesizer(StreamSynthesizer):
     # ------------------------------------------------------------------
 
     async def handle_interruption(self):
+        # Text held back (an amount still arriving) belongs to the reply that was cut off.
+        self.delivery_shaper = None
         try:
             if self.context_id:
                 self.context_ids_to_ignore.add(self.context_id)

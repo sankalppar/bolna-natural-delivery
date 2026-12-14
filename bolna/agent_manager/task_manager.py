@@ -85,6 +85,15 @@ from bolna.helpers.language_lock import (
     with_language_lock_reminder,
 )
 from bolna.helpers.conversation_history import ConversationHistory
+from bolna.helpers.delivery import (
+    DeliveryShaper,
+    TagExtractor,
+    clean_reply,
+    heard_text,
+    in_a_row,
+    render,
+    with_delivery_labels,
+)
 from .base_manager import BaseManager
 from .interruption_manager import InterruptionManager
 from bolna.agent_types import *
@@ -485,6 +494,8 @@ class TaskManager(BaseManager):
     # branch would raise AttributeError there — and that loop's handler sits outside its while,
     # so the loop would exit and the caller would hear nothing at all.
     lid_playback_gate = None
+    # Off unless the agent's voice turns it on (see __init__); read in the generation loop and reply cache.
+    natural_delivery = False
 
     def __init__(
         self,
@@ -612,6 +623,11 @@ class TaskManager(BaseManager):
         self.context_data = context_data
         self.turn_based_conversation = turn_based_conversation
         self.enforce_streaming = kwargs.get("enforce_streaming", False)
+        synthesizer_config = task["tools_config"].get("synthesizer") or {}
+        voices = list((synthesizer_config.get("multilingual") or {}).values()) or [synthesizer_config]
+        self.natural_delivery = any((voice.get("provider_config") or {}).get("natural_delivery") for voice in voices)
+        # sequence_id -> the delivery plan the voice was sent, so a barge-in can tell which words were heard.
+        self._delivery_plans = {}
         self.room_url = kwargs.get("room_url", None)
         self.is_web_based_call = kwargs.get("is_web_based_call", False)
         # The call's own length cap in seconds (an embeddable widget key's longest call), 0 when it has none.
@@ -2859,7 +2875,10 @@ class TaskManager(BaseManager):
         notes = "### Note:\n"
         if self._is_conversation_task() and self.use_fillers:
             notes += f"1.{FILLER_PROMPT}\n"
-        return f"{enriched_prompt}\n{notes}\n{DATE_PROMPT.format(today, current_time, current_timezone)}"
+        prompt = f"{enriched_prompt}\n{notes}\n{DATE_PROMPT.format(today, current_time, current_timezone)}"
+        if self._is_conversation_task() and self.natural_delivery:
+            prompt += f"\n\n{DELIVERY_PROMPT}"
+        return prompt
 
     async def load_prompt(self, assistant_name, task_id, local, **kwargs):
         if self.task_config["task_type"] == "webhook":
@@ -3440,7 +3459,21 @@ class TaskManager(BaseManager):
                                 # Fully played — nothing to trim
                                 return
 
-                            if proportion > 0 and full_text.strip():
+                            plan = self.natural_delivery and [
+                                spoken
+                                for sequence_id, stat in sorted(
+                                    self.mark_event_meta_data._mark_stats.per_sequence.items()
+                                )
+                                if stat.turn_id == t_id
+                                for spoken in self._delivery_plans.get(sequence_id, [])
+                            ]
+                            if plan:
+                                # Pauses and pace make the share of audio a poor share of the words.
+                                response_heard = heard_text(plan, total_dur, heard_dur).strip()
+                                logger.info(
+                                    f"turn_id={t_id}: heard by delivery plan (last 20): {response_heard[-20:]!r}"
+                                )
+                            elif proportion > 0 and full_text.strip():
                                 char_count = int(len(full_text.strip()) * proportion)
                                 if char_count < len(full_text.strip()):
                                     partial_text = self._trim_partial_to_complete_words(full_text.strip()[:char_count])
@@ -5021,6 +5054,10 @@ class TaskManager(BaseManager):
         llm_messages = with_prompt_transcript(messages) if self.prompt_transcript_due() else messages
         if self.language_lock_reminder_due():
             llm_messages = with_language_lock_reminder(llm_messages, self.language)
+        # The LLM sees how it labelled its earlier replies; history itself keeps them clean.
+        delivery = None
+        if self.natural_delivery:
+            llm_messages, delivery = with_delivery_labels(llm_messages), TagExtractor()
 
         try:
             # The transcript goes to the LLM only: `messages` is written back into history below.
@@ -5242,6 +5279,8 @@ class TaskManager(BaseManager):
                     if latency:
                         fc_latency_dict = latency.model_dump()
                         textual_response = data.textual_response if hasattr(data, "textual_response") else None
+                        if textual_response and self.natural_delivery:
+                            textual_response = clean_reply(textual_response)
                         self._stamp_llm_latency_dict(
                             fc_latency_dict,
                             meta_info,
@@ -5312,6 +5351,20 @@ class TaskManager(BaseManager):
                         self.llm_latencies.turn_latencies[-1] = latency_dict
                     else:
                         self.llm_latencies.turn_latencies.append(latency_dict)
+
+                if delivery is not None:
+                    # Labels come off here: history, transcripts and marks are built from this text.
+                    extracted = delivery.feed(data)
+                    data = extracted.text + (delivery.flush().text if end_of_llm_stream else "")
+                    # Set with the first words: the opening label, if any, comes before them.
+                    if "delivery_style" not in meta_info and (data or end_of_llm_stream):
+                        meta_info["delivery_style"] = delivery.style or "neutral"
+                        # Replies in a row with this style, for a caller who keeps not understanding.
+                        meta_info["delivery_repeat"] = in_a_row(messages, meta_info["delivery_style"])
+                    meta_info["delivery_pauses"] = extracted.pauses
+                    meta_info["delivery_restyle"] = extracted.restyle
+                    if not data and not end_of_llm_stream:
+                        continue
 
                 llm_response += " " + data
 
@@ -6248,6 +6301,10 @@ class TaskManager(BaseManager):
     def _trigger_voicemail_check(self, transcriber_message, meta_info, is_final=True):
         self.voicemail_handler.trigger_check(transcriber_message, meta_info, is_final)
 
+    def record_delivery_plan(self, sequence_id, plan):
+        """What the voice was sent for a reply, so a barge-in can tell which of its words were heard."""
+        self._delivery_plans.setdefault(sequence_id, []).extend(plan)
+
     def _stage_assistant_history(self, meta_info, content):
         sequence_id = meta_info.get("sequence_id")
         response_uid = meta_info.get("response_uid")
@@ -6262,6 +6319,7 @@ class TaskManager(BaseManager):
             "response_uid": response_uid,
             "message_category": meta_info.get("message_category"),
             "node": meta_info.get("node"),
+            "delivery": meta_info.get("delivery_style"),
             "user_input": answered[1] if answered else None,
             "answers_fresh_turn": answered[2] if answered else False,
         }
@@ -6359,6 +6417,8 @@ class TaskManager(BaseManager):
         self._last_spoken_assistant = (staged["turn_id"], staged["content"])
         self._last_spoken_user_input = staged.get("user_input")
         stamps = {"sequence_id": sequence_id} | ({"node": staged["node"]} if staged.get("node") else {})
+        if staged.get("delivery"):
+            stamps["delivery"] = staged["delivery"]
         msg = self.conversation_history.fill_tool_call_placeholder(
             staged["turn_id"],
             staged["content"],
@@ -8528,6 +8588,11 @@ class TaskManager(BaseManager):
             return None
         prefix = self.tts_response_cache.prefix(voice_identity, wire_format)
         self.tts_response_cache.warm(prefix)
+        if self.natural_delivery and "delivery_style" in meta_info:
+            # Keyed on what the voice is sent: the same words with a pause, or an amount said in words, sound different.
+            shaper = DeliveryShaper(meta_info["delivery_style"], meta_info.get("delivery_repeat", 0))
+            plan = shaper.feed(text, meta_info.get("delivery_pauses", ()), meta_info.get("delivery_restyle", ()))
+            text = render(plan + shaper.flush(), self.synthesizer_provider)
         return prefix, self.tts_response_cache.object_key(prefix, " ".join(text.split())), wire_format
 
     async def __replay_cached_reply(self, text, meta_info):

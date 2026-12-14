@@ -49,6 +49,7 @@ EXPECTED_FIELDS = {
         "volume": False,
         "pronunciation_dict_id": False,
         "pronunciation_dict_fingerprint": False,
+        "natural_delivery": False,
     },
     "smallest": {"voice": True, "voice_id": True, "model": True, "language": True, "speed": False},
     "sarvam": {
