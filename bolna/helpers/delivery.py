@@ -2,12 +2,15 @@
 
     LLM stream --> TagExtractor --> clean text --> history / transcript / marks
                         |                \\
-                        |                 --> synthesizer push, with meta_info["delivery"] (style),
-                        |                     ["delivery_pauses"] and ["delivery_stress"] (offsets in that text)
+                        |                 --> synthesizer push, with meta_info["delivery_style"], and
+                        |                     ["delivery_pauses"] / ["delivery_stress"] (offsets in that piece's text)
                         v
                  DeliveryShaper (in a synthesizer that supports delivery) --> plan: [Spoken]
                         |
                  render(plan, provider) --> what the voice receives (Cartesia tags, or plain text)
+
+The voice may be sent more than the words (tags, pauses) or other forms of them ("₹1,24,500" as "one lakh
+twenty-four thousand five hundred"), but history, transcripts and marks only ever hold the clean LLM text.
 
 The LLM writes provider-independent labels: a style label opening the reply ("[empathetic]", "[calm]",
 "[neutral]"), "[pause]" between phrases, and "*word*" for stress. They never reach a voice, a transcript or
