@@ -44,7 +44,7 @@ TEMPERATURE, MAX_TOKENS = 0.2, 150
 
 LABEL = re.compile(r"\[\s*([A-Za-z]+)\s*\]")
 # Dev cases that DELIVERY_PROMPT's examples paraphrase; their score is partly copied, so it is also shown without them.
-EXAMPLE_LIKE = {"hi-salary-unpaid", "hi-repeat-calls", "en-already-paid-angry", "hi-brother-pays"}
+EXAMPLE_LIKE = {"hi-cant-this-week", "hi-repeat-calls", "en-already-paid-angry", "hi-brother-pays"}
 FIRST_PIECE_CHARS = 40  # the LLM wrapper's buffer: an opening label past this delays the first word
 
 
