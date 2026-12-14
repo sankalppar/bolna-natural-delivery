@@ -300,14 +300,25 @@ async def main():
         }
         replies_file.write_text(json.dumps(texts, ensure_ascii=False, indent=2))
 
-    if args.round == "id":
-        groups = {"en-account": account_clips(texts["en-digits"]["account"])}
+    if args.round == "id":  # only the sentence with the account number: it's all the write-down test needs
+        reply = texts["en-digits"]["account"]
+        groups = {"en-account": account_clips(reply[: reply.index("\n")])}
     else:
         groups = {
             f"{language}-{kind}": clips_for(texts[f"{language}-digits"][kind], texts[f"{language}-words"][kind], kind)
             for language in CALLS
             for kind in ("dues", "account")
         }
+
+    todo = [
+        sent
+        for group, clips in groups.items()
+        for name, sent, _ in clips
+        if not (out / "clips" / f"{group}-{name}.wav").exists()
+    ]
+    print(f"{len(todo)} clips to render, {sum(len(''.join(sent)) for sent in todo)} characters (1 credit each)")
+    if todo and input("go? [y/N] ").strip().lower() != "y":
+        return
 
     url = f"wss://api.cartesia.ai/tts/websocket?api_key={os.environ['CARTESIA_API_KEY']}&cartesia_version=2024-06-10"
     index, key = ["# Figures experiment\n"], {}
