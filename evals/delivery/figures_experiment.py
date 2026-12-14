@@ -244,7 +244,7 @@ def account_clips(reply):
 # --- Cartesia ----------------------------------------------------------------------------------------------------------
 
 
-async def synthesize(ws, sent, model, language):
+async def synthesize(ws, sent, model, language, speed=1.0):
     """One context, sent piece by piece as Bolna's Cartesia synthesizer does; returns 16-bit PCM."""
     context_id = str(uuid.uuid4())
     base = {
@@ -253,7 +253,7 @@ async def synthesize(ws, sent, model, language):
         "language": language,
         "voice": {"mode": "id", "id": VOICE_ID},
         "output_format": {"container": "raw", "encoding": "pcm_s16le", "sample_rate": SAMPLE_RATE},
-        "generation_config": {"speed": 1.0},
+        "generation_config": {"speed": speed},
     }
     for piece in sent:
         await ws.send(json.dumps({**base, "transcript": piece, "continue": True}))
