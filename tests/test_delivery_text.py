@@ -125,8 +125,9 @@ def test_pause_amount_and_id_reach_the_voice():
     amount = strip_tags("".join(sent_to_voice([AMOUNT])))
     assert "one lakh twenty-four thousand five hundred" in amount and "1,24,500" not in amount
 
-    # In short groups separated by commas: by ear these beat <break> tags, and pace was left alone.
-    assert "B C C, 9 2 0, 4 7 8, 1 5" in strip_tags("".join(sent_to_voice([ACCOUNT])))
+    # A pause to get ready, then short groups each ending in a full stop, at normal pace (chosen by ear).
+    account = "".join(sent_to_voice([ACCOUNT]))
+    assert re.search(r'is\s*<break time="\d+ms"/>\s*B C C\. 9 2 0\. 4 7 8\. 1 5\b', account)
 
 
 @pytest.mark.parametrize("case, raw", UNCHANGED, ids=[c for c, _ in UNCHANGED])
