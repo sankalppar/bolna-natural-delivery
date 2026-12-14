@@ -41,7 +41,7 @@ CLEAN = "I understand, these things can happen. May I know by when you could pay
 UNTAGGED = ["Great, thank you. Before we begin,", "would you like Hindi or English?"]
 
 
-# --- doubles --------------------------------------------------------------------------------------------------------
+# --- doubles ---------------------------------------------------------------------------------------------------------
 
 
 def generation_tm(pieces, natural_delivery=True, turn_based=False, trace=None):
@@ -140,15 +140,11 @@ def sent(synth, sequence_id=None):
     return "".join(c.args[0] for c in synth.sender.await_args_list if sequence_id is None or c.args[1] == sequence_id)
 
 
-# --- 1. clean text everywhere but the voice ---------------------------------------------------------------------------
+# --- clean text everywhere but the voice -----------------------------------------------------------------------------
 
 
-async def test_1_labels_reach_neither_history_nor_marks_and_delivery_reaches_the_voice():
-    """LLM pieces -> generation loop -> Cartesia, end to end. Fails when, for example:
-    - history stores "[empathetic] I understand ... [pause] May I know by when": the reply is accumulated
-      (llm_response += data) before the stop-word filter, so a filter placed there cleans only the voice;
-    - the label is removed but its meaning lost, and the reply is voiced with no pause;
-    - mark text carries tags: the heard-text match then fails and an interrupted reply vanishes from history."""
+async def test_labels_stay_out_of_history_and_marks():
+    """History is accumulated before the stop-word filter, so labels must be removed before then."""
     tm = generation_tm(TAGGED)
     await run(tm)
     assert stored_reply(tm) == CLEAN
@@ -161,9 +157,7 @@ async def test_1_labels_reach_neither_history_nor_marks_and_delivery_reaches_the
     assert " ".join(" ".join(m["text"] for m in voice.text_queue).split()) == CLEAN
 
 
-async def test_2_chat_and_other_voices_get_the_reply_without_labels():
-    """Fails when, for example: a chat widget shows "[empathetic]", or a Deepgram agent (or Cartesia's fallback,
-    replaying the open turn) is sent tags it reads out."""
+async def test_chat_and_fallback_voice_get_no_labels():
     chat = generation_tm(TAGGED, turn_based=True)
     await run(chat)
     assert " ".join(" ".join(t for t, _ in chat.spoken).split()) == CLEAN
@@ -184,12 +178,10 @@ async def test_2_chat_and_other_voices_get_the_reply_without_labels():
     assert "<" not in sent(fallback)
 
 
-# --- 2. nothing changes where nothing should -------------------------------------------------------------------------
+# --- nothing changes where nothing should ----------------------------------------------------------------------------
 
 
-async def test_3_off_or_not_written_by_the_llm_means_unchanged():
-    """Fails when, for example: an agent that never turned delivery on loses "[Repayment]" from its replies,
-    an existing Cartesia agent starts sounding different, or a welcome line (often pre-recorded) is reshaped."""
+async def test_delivery_off_or_welcome_line_is_unchanged():
     tm = generation_tm(["Tap [Repayment] in the app and", "choose UPI."], natural_delivery=False)
     await run(tm)
     assert stored_reply(tm) == "Tap [Repayment] in the app and choose UPI."
@@ -205,28 +197,22 @@ async def test_3_off_or_not_written_by_the_llm_means_unchanged():
     assert sent(on).strip() == welcome
 
 
-# --- 3. first word ------------------------------------------------------------------------------------------------------
+# --- first word ------------------------------------------------------------------------------------------------------
 
 
-async def test_4_the_first_piece_reaches_the_voice_as_soon_as_the_llm_yields_it():
-    """Fails when, for example:
-    - the loop waits for the second piece to be sure a label is over (every reply starts a piece late);
-    - the label is removed before the wrapper's 40-character buffer, so the buffer waits for 40 spoken
-      characters and the label's tokens are added to time-to-first-audio (the first voiced piece must be the
-      wrapper's piece minus the label)."""
+async def test_first_piece_is_not_delayed():
+    """The label must come off the wrapper's piece, not before its 40-character buffer, or it adds to first audio."""
     for pieces, first in [(TAGGED, "I understand, these"), (UNTAGGED, UNTAGGED[0])]:
         trace = []
         await run(generation_tm(pieces, trace=trace))
         assert trace[:2] == [("llm", pieces[0]), ("voice", first)]
 
 
-# --- 4. barge-in ------------------------------------------------------------------------------------------------------------
+# --- barge-in --------------------------------------------------------------------------------------------------------
 
 
-async def test_5_a_figure_cut_off_by_the_caller_is_never_half_spoken():
-    """The stream cut "₹1,24,500" after "₹1,24," and the caller cut in before the rest arrived.
-    Fails when, for example: the voice is sent "₹1,24," and says "one rupee twenty-four", or the held half is
-    sent at the start of the next reply."""
+async def test_half_received_amount_is_dropped_on_interruption():
+    """Sending "₹1,24," alone would be read as "one rupee twenty-four"."""
     voice = cartesia(natural_delivery=True)
     await push(voice, "I understand. Your EMI of ₹1,24,", reply_meta(1, False, "empathetic"))
     await voice.handle_interruption()
@@ -245,12 +231,8 @@ class _Input:
         return 0.0
 
 
-async def test_6_history_keeps_only_what_was_heard_when_delivery_adds_pauses():
-    """Cartesia marks carry no text, so Bolna estimates what was heard by the share of the reply's audio that
-    played. A slowed acknowledgement and a pause take more time than their share of the characters.
-    Fails when: the caller cuts in during the pause after "...can happen." and history keeps
-    "...can happen. May" (measured on today's code), a word the caller never heard. The synthesizer registers
-    each reply's plan in tm._delivery_plans, so the estimate can follow the real timeline."""
+async def test_interrupted_during_pause_keeps_only_heard_text():
+    """Cartesia marks carry no text; the share-of-audio estimate kept "...can happen. May" before the plan was used."""
     ack, ask = (
         "I understand, these things can happen. ",
         "May I know by when you expect to make the repayment so I can update your account?",
@@ -285,19 +267,14 @@ async def test_6_history_keeps_only_what_was_heard_when_delivery_adds_pauses():
     assert history.messages[-1]["content"] == ack.strip()
 
 
-# --- 5. the hidden style -------------------------------------------------------------------------------------------------------
+# --- the hidden style ------------------------------------------------------------------------------------------------
 
 
 def _heard(original, heard):
     return heard or ""
 
 
-def test_7_the_style_is_hidden_from_providers_and_transcripts_and_shown_to_the_model():
-    """History keeps the style in a hidden "delivery" key. Fails when, for example:
-    - the key is sent to an OpenAI-compatible provider, which forwards message dicts verbatim;
-    - the transcript (or the summary/extraction tasks reading it) shows tone;
-    - the next request shows the model unlabelled replies, it imitates them, and stops labelling;
-    - a barge-in trim drops the style, or leaves an empty "[empathetic]" turn for a reply nobody heard."""
+def test_hidden_style_reaches_only_the_next_llm_request():
     history = ConversationHistory([{"role": ChatRole.SYSTEM, "content": "sys"}])
     history.append_user("i lost my job last month")
     history.append_assistant(CLEAN, turn_id=4, response_uid="r4", delivery="empathetic")
@@ -319,7 +296,7 @@ def test_7_the_style_is_hidden_from_providers_and_transcripts_and_shown_to_the_m
     assert assistant == ["Noted, the twentieth."]
 
 
-# --- 6. the reply cache ----------------------------------------------------------------------------------------------------
+# --- the reply cache -------------------------------------------------------------------------------------------------
 
 
 def _cache_tm(cache):
@@ -339,11 +316,8 @@ def _cache_tm(cache):
     return tm
 
 
-async def test_8_the_reply_cache_is_keyed_on_what_the_voice_is_sent():
-    """The cache learns whole replies by their text; scripted lines repeat across calls. Fails when, for example:
-    - the plain reading of "I understand, these things can happen. May I..." is replayed where a pause was asked;
-    - "Your EMI of ₹1,24,500 is due." replays a clip read before amounts were said in words;
-    - a reading with delivery is stored under one key and looked up under another: learned, never replayed."""
+async def test_reply_cache_key_includes_delivery():
+    """A plain clip must not replay where a pause was asked, nor a clip recorded before amounts were said in words."""
     cache_module._manifests.clear()
     tts_clips._clips.clear()
     cache = TtsResponseCache(scope="org", min_plays=1, max_age_days=30, record_play=AsyncMock(return_value=1))
@@ -384,12 +358,11 @@ async def test_8_the_reply_cache_is_keyed_on_what_the_voice_is_sent():
     tts_clips._clips.clear()
 
 
-# --- 7. one reply does not leak into the next -------------------------------------------------------------------------
+# --- one reply does not leak into the next ---------------------------------------------------------------------------
 
 
-async def test_9_one_replys_delivery_never_carries_into_the_next():
-    """Fails when, for example: the empathetic reply's pace or pending pause carries into the routine reply after
-    it, or a handoff line ("One moment please") and the reply sharing its Cartesia context swap styles."""
+async def test_delivery_does_not_carry_into_the_next_reply():
+    """A handoff line shares its Cartesia context with the reply after it."""
     voice = cartesia(natural_delivery=True)
     await push(voice, "I am sorry to hear that. When could you pay?", reply_meta(1, True, "empathetic", (25,)))
     await push(voice, "Great, thank you. Is there anything else?", reply_meta(2, True))
@@ -407,17 +380,11 @@ async def test_9_one_replys_delivery_never_carries_into_the_next():
     assert "<break" in "".join(calls[1:])
 
 
-# --- 10. a caller who keeps not understanding -------------------------------------------------------------------------
+# --- a caller who keeps not understanding ----------------------------------------------------------------------------
 
 
-def test_10_each_slow_reply_in_a_row_is_a_step_slower_down_to_a_floor_and_then_resets():
-    """The caller says "what?" again and again. The LLM labels each reply [slow] and rephrases; the pipeline makes
-    each one a step slower, reading the streak from history. Fails when, for example:
-    - every [slow] reply has the same pace, so the third "what?" gets exactly what the first did;
-    - the pace keeps dropping until the voice drags or garbles (or goes below what Cartesia accepts);
-    - once the caller understands, the next [slow] reply starts from where the old streak left off;
-    - the streak is counted from the transcript or a counter on the TaskManager instead of history, so it
-      disagrees with what the caller actually heard."""
+def test_repeated_slow_replies_step_down_to_a_floor():
+    """The streak is read from history, so a reply nobody heard doesn't count."""
     reply = "Your EMI is eight thousand five hundred rupees, due on the fifteenth."
     history = ConversationHistory([{"role": ChatRole.SYSTEM, "content": "sys"}])
     history.append_assistant("Hello, I'm Monica from Bolna Credit Card Services.", turn_id=1, delivery="neutral")

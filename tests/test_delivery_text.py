@@ -1,8 +1,7 @@
 """What the voice is sent, from the LLM's streamed reply: TagExtractor -> DeliveryShaper -> render().
 
-Five rules, each checked over a table of realistic replies and many ways of cutting them into stream pieces
-(whole, one character at a time, random cuts). How good the delivery sounds is the eval's job, not these tests';
-they only pin what is clearly wrong.
+Each rule runs over a table of realistic replies cut into stream pieces many ways (whole, one character at a
+time, random cuts). How good the delivery sounds is left to the eval; these only catch what is clearly wrong.
 """
 
 import random
@@ -93,21 +92,15 @@ def splits(text):
 
 
 @pytest.mark.parametrize("case, raw, clean", LABELLED, ids=[c for c, _, _ in LABELLED])
-def test_1_the_voice_says_the_reply_and_never_a_label(case, raw, clean):
-    """Fails when, for example:
-    - the pieces "[empa" + "thetic] I understand" reach the voice as text: it says "empa thetic I understand";
-    - "[pause]" is spoken instead of paused, or a mid-reply "[neutral]" is read out;
-    - a word is lost or doubled at a cut ("thirtythousand", "the the")."""
+def test_labels_are_never_spoken(case, raw, clean):
+    """A label cut across pieces ("[empa" + "thetic]") must still be removed, not read out."""
     for pieces in splits(raw):
         assert no_space(strip_tags("".join(sent_to_voice(pieces)))) == no_space(clean), pieces
 
 
 @pytest.mark.parametrize("raw", ALL_REPLIES)
-def test_2_what_the_voice_is_sent_does_not_depend_on_the_cuts(raw):
-    """Fails when, for example:
-    - "₹1,24," | "500" is treated as two numbers, and the voice says "one lakh twenty-four... five hundred";
-    - a pause is placed after "happen." only when "May" arrives in the same piece;
-    - a tag is sent in two messages, '<break time="40' then '0ms"/>', which Cartesia reads out."""
+def test_voice_text_is_the_same_however_the_reply_is_cut(raw):
+    """Catches "₹1,24," + "500" read as two numbers and a tag split across two messages."""
     whole = "".join(sent_to_voice([raw]))
     for pieces in splits(raw):
         sent = sent_to_voice(pieces)
@@ -117,20 +110,15 @@ def test_2_what_the_voice_is_sent_does_not_depend_on_the_cuts(raw):
 
 
 @pytest.mark.parametrize("raw", ALL_REPLIES)
-def test_3_each_voice_gets_only_what_it_understands(raw):
-    """Fails when, for example:
-    - an ElevenLabs or Sarvam agent is sent '<break time="400ms"/>' and reads it out;
-    - a Cartesia tag lands inside a word ("thou<break .../>sand") and splits it."""
+def test_only_cartesia_gets_tags(raw):
+    """Other voices would read the tags out."""
     cartesia = "".join(sent_to_voice([raw]))
     assert not re.search(r"\w(?:<[^>]*>)+\w", cartesia)
     for provider in OTHER_VOICES:
         assert "<" not in "".join(sent_to_voice([raw], provider)), provider
 
 
-def test_4_the_delivery_the_brief_asks_for_reaches_the_voice():
-    """Fails when the change does nothing: the pause the LLM asked for is dropped, ₹1,24,500 is left for the voice
-    to read (Western grouping: "one hundred twenty-four thousand five hundred"), or the booking ID is read in
-    one breath."""
+def test_pause_amount_and_id_reach_the_voice():
     labelled = "".join(sent_to_voice([LABELLED[0][1]]))
     assert re.search(r'happen\.\s*<break time="\d+ms"/>\s*May', labelled)
 
@@ -143,23 +131,15 @@ def test_4_the_delivery_the_brief_asks_for_reaches_the_voice():
 
 
 @pytest.mark.parametrize("case, raw", UNCHANGED, ids=[c for c, _ in UNCHANGED])
-def test_5_a_reply_with_nothing_to_change_reaches_every_voice_unchanged(case, raw):
-    """Fails when, for example:
-    - a routine reply picks up a pause or pace change nobody asked for (the false positive the brief warns
-      about: "most replies should still sound the way they do today");
-    - "[Repayment]" in an instruction is mistaken for a label and deleted;
-    - "two minutes" is treated as an amount."""
+def test_plain_reply_is_unchanged(case, raw):
+    """ "[Repayment]" is content, not a label; "two minutes" is not an amount."""
     for provider in ["cartesia", *OTHER_VOICES]:
         for pieces in splits(raw):
             assert "".join(sent_to_voice(pieces, provider)) == raw, (provider, pieces)
 
 
-def test_6_text_is_held_only_as_long_as_it_must_be():
-    """Fails when, for example:
-    - every reply waits a piece to see whether a label is coming (100-300 ms on every turn);
-    - a label delays the words after it in the same piece;
-    - "[Note that..." waits forever for a "]";
-    - a long run of digits is held until the reply ends, and the voice goes silent mid-reply."""
+def test_text_is_held_only_while_it_might_be_a_label_or_figure():
+    """Holding the first piece, or an unclosed bracket, would delay or stall the voice."""
     assert sent_to_voice(["Great, thank you. Before we begin, ", "would you like Hindi or English?"])[0] == (
         "Great, thank you. Before we begin, "
     )
@@ -175,12 +155,8 @@ def test_6_text_is_held_only_as_long_as_it_must_be():
 
 
 @pytest.mark.parametrize("case, raw", MALFORMED, ids=[c for c, _ in MALFORMED])
-def test_7_an_llm_that_breaks_the_convention_cannot_stall_or_swallow_the_reply(case, raw):
-    """Not a repair: what the LLM wrote goes out as written. Fails when, for example:
-    - "[Note that the late fee..." is held waiting for a "]" that never comes, and the agent goes silent;
-    - a reply cut off by max_tokens at "[pau" never sends its last piece, so the turn never ends;
-    - "[sad]" or an unclosed "[pause" is deleted, taking real words with it;
-    - after one broken label the extractor stays stuck, and the valid "[pause]" later in the reply is read out."""
+def test_broken_label_goes_out_as_written_without_stalling(case, raw):
+    """Not a repair: whatever the LLM got wrong is spoken as written, and is held no longer than a label could be."""
     fed, released = "", ""
     extractor_pieces = list(raw)  # one character at a time: the worst case for holding
     sent = sent_to_voice(extractor_pieces)
