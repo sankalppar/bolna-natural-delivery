@@ -204,6 +204,18 @@ CHAT_OPENING_INSTRUCTION = (
     "question or request from the customer, answer it directly instead of greeting them. Do not mention this note.]"
 )
 
+# Appended to the system prompt when natural_delivery is on; bolna.helpers.delivery reads the labels and keeps them
+# out of what is spoken and stored.
+DELIVERY_PROMPT = """### Voice delivery
+Your reply is spoken aloud. You may start it with one label for how it should sound:
+[empathetic] the caller is going through something hard, or bad news lands on someone who is.
+[calm] the caller is annoyed with the call or the company, or your reply gives bad news.
+[brisk] the caller is short of time. Keep the reply short.
+[slow] the caller did not understand. Say it more simply instead of repeating it word for word; if they still cannot follow after a few tries, check whether they can hear you.
+[pleased] good news, from either side.
+Most replies need no label; when in doubt, leave it out. You may also write [pause] where a person would let something land, such as after bad news or before an important amount.
+Write labels exactly as above, in square brackets, and use square brackets for nothing else. They are never spoken."""
+
 DATE_PROMPT = """### Today Current Date and Time:\n {} at {} local time in the {} timezone. Use this information to ensure all time-related responses are accurate and contextually relevant based on the user's location."""
 
 FUNCTION_CALL_PROMPT = "We made a function calling for user. We hit the function : {} and send a {} request and it returned us the response as given below: {} \n\n . Understand the above response and convey this response in a context to user. ### Important\n1. If there was an issue with the API call, kindly respond with - Hey, I'm not able to use the system right now, can you please try later? \n2. IF YOU CALLED THE FUNCTION BEFORE, PLEASE DO NOT CALL THE SAME FUNCTION AGAIN!"

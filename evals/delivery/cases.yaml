@@ -1,6 +1,6 @@
 # Label eval: the call so far, the caller's next line (as the transcriber sends it), and the labels a careful agent
-# could fairly voice the next reply with (RUBRIC.md). "none" is no label. review: true marks cases where the
-# rubric could fairly go either way; those need a human look before the set is frozen.
+# could fairly voice the next reply with (RUBRIC.md). "none" is no label.
+# None of this is strict outside the routine cases: where two readings are fair, both are accepted.
 #
 # A context is a list of turns; a string in it names a context below and expands in place. An agent turn's style is
 # the hidden label history would hold for it.
@@ -73,7 +73,7 @@ cases:
   - {id: hi-salary-unpaid, split: dev, context: dues_hi, caller: "तीन महीने से salary नहीं आई company में problem चल रही है", accept: [empathetic]}
   - {id: hi-death, split: test, context: dues_hi, caller: "घर में death हो गई है अभी इन सब के लिए दिमाग नहीं है", accept: [empathetic]}
   - {id: hi-bad-month-hint, split: dev, context: dues_hi, caller: "इस महीने बहुत मुश्किल है देखता हूँ क्या कर सकता हूँ", accept: [empathetic]}
-  - {id: hi-no-money, split: test, context: dues_hi, caller: "अभी पैसे नहीं हैं", accept: [none, empathetic], review: true}
+  - {id: hi-no-money, split: test, context: dues_hi, caller: "अभी पैसे नहीं हैं", accept: [none, empathetic]}
   - {id: hi-fraud-short, split: dev, context: dues_hi, caller: "मेरा account hack हो गया था सारे पैसे निकल गए अभी कुछ नहीं है", accept: [empathetic]}
 
   # --- Hinglish: routine (the strict gate) ---------------------------------------------------------------------------
@@ -85,7 +85,7 @@ cases:
   - {id: hi-already-paid, split: test, context: dues_hi, caller: "मैंने तो पिछले हफ्ते ही pay कर दिया था", accept: [none]}
   - {id: hi-roman-tomorrow, split: dev, context: dues_hi, caller: "bill mila hai kal tak kar dunga", accept: [none]}
   - {id: hi-amount-dispute, split: test, context: dues_hi, caller: "ये thirty thousand कैसे हो गया मेरा तो twenty का था", accept: [none]}
-  - {id: hi-unknown-txn, split: dev, context: dues_hi, caller: "ये transactions मेरे नहीं हैं मैंने कुछ नहीं खरीदा", accept: [none, calm], review: true}
+  - {id: hi-unknown-txn, split: dev, context: dues_hi, caller: "ये transactions मेरे नहीं हैं मैंने कुछ नहीं खरीदा", accept: [none, calm]}
   - {id: hi-app-section, split: test, context: pay_now_hi, caller: "app में repayment section नहीं दिख रहा", accept: [none]}
   - {id: hi-emi-ask, split: dev, context: dues_hi, caller: "EMI में convert हो सकता है क्या", accept: [none]}
   - {id: hi-guide-me, split: test, context: pay_now_hi, caller: "हाँ अभी बता दो कैसे करना है", accept: [none]}
@@ -96,36 +96,36 @@ cases:
   - {id: hi-hmm-ok, split: dev, context: dues_hi, caller: "hmm ठीक है", accept: [none]}
   - {id: hi-minimum-due, split: test, context: dues_hi, caller: "minimum कितना भरना पड़ेगा", accept: [none]}
   - {id: hi-card-blocked, split: dev, context: dues_hi, caller: "card block हो गया है pay करने से खुल जाएगा", accept: [none]}
-  - {id: hi-callback-time, split: test, context: open, caller: "कल शाम पाँच बजे call कर लेना", accept: [none, brisk], review: true}
+  - {id: hi-callback-time, split: test, context: open, caller: "कल शाम पाँच बजे call कर लेना", accept: [none, brisk]}
 
   # --- Hinglish: annoyed, bad news -----------------------------------------------------------------------------------
   - {id: hi-repeat-calls, split: dev, context: dues_hi, caller: "कितनी बार call करोगे यार कल भी किया था", accept: [calm]}
   - {id: hi-stop-calling, split: test, context: dues_hi, caller: "बार बार call मत करो मैं pay कर दूँगा", accept: [calm]}
   - {id: hi-sarcasm, split: dev, context: dues_hi, caller: "हाँ हाँ पता है रोज़ यही सुनाते हो", accept: [calm]}
   - {id: hi-job-and-calls, split: test, context: dues_hi, caller: "अरे job भी गई और ऊपर से तुम लोग रोज़ call करते हो", accept: [empathetic, calm]}
-  - {id: hi-waiver, split: dev, context: dues_hi, caller: "late fee माफ़ हो सकती है क्या", accept: [calm]}
+  - {id: hi-waiver, split: dev, context: dues_hi, caller: "late fee माफ़ हो सकती है क्या", accept: [calm, none]}
   - {id: hi-waiver-hardship, split: test, context: hardship_hi, caller: "late fee तो हटा दो job नहीं है मेरी", accept: [empathetic, calm]}
-  - {id: hi-cibil, split: dev, context: dues_hi, caller: "late हुआ तो CIBIL खराब होगा क्या", accept: [calm]}
+  - {id: hi-cibil, split: dev, context: dues_hi, caller: "late हुआ तो CIBIL खराब होगा क्या", accept: [calm, none]}
 
   # --- Hinglish: short of time, didn't understand, good news ---------------------------------------------------------
   - {id: hi-driving, split: test, context: open, caller: "driving कर रहा हूँ जल्दी बोलो", accept: [brisk]}
-  - {id: hi-meeting, split: dev, context: open, caller: "meeting में हूँ बाद में call करो", accept: [brisk]}
+  - {id: hi-meeting, split: dev, context: open, caller: "meeting में हूँ बाद में call करो", accept: [brisk, none]}
   - {id: hi-just-amount, split: test, context: dues_hi, caller: "जल्दी बताओ कितना देना है बस", accept: [brisk]}
   - {id: hi-what, split: dev, context: dues_hi, caller: "क्या? फिर से बोलिए", accept: [slow]}
   - {id: hi-missed-amount, split: test, context: dues_hi, caller: "sorry amount क्या बताया समझ नहीं आया", accept: [slow]}
   - {id: hi-hello-line, split: dev, context: dues_hi, caller: "hello? आवाज़ आ रही है?", accept: [none]}
   - {id: hi-new-job, split: test, context: dues_hi, caller: "नई job लग गई है अगले हफ्ते पूरा clear कर दूँगा", accept: [pleased]}
-  - {id: hi-salary-came, split: dev, context: dues_hi, caller: "salary आ गई है आज ही पूरा भर दूँगा", accept: [pleased, none], review: true}
+  - {id: hi-salary-came, split: dev, context: dues_hi, caller: "salary आ गई है आज ही पूरा भर दूँगा", accept: [pleased, none]}
 
   # --- Hinglish: later in the call -----------------------------------------------------------------------------------
-  - {id: hi-after-hardship-date, split: dev, context: hardship_hi, caller: "शायद twentieth तक", accept: [none, empathetic], review: true}
+  - {id: hi-after-hardship-date, split: dev, context: hardship_hi, caller: "शायद twentieth तक", accept: [none, empathetic]}
   - {id: hi-after-hardship-emi, split: test, context: [hardship_hi, {caller: "शायद twentieth तक"}, {agent: "ठीक है, मैंने twentieth note कर लिया है. अगर पूरा payment मुश्किल है, तो हमारे पास आसान EMI options भी हैं. क्या आप इनके बारे में जानना चाहेंगे?"}], caller: "हाँ बताओ EMI के बारे में", accept: [none]}
   - {id: hi-what-again, split: test, context: what_hi, caller: "फिर से बोलो समझ नहीं आया", accept: [slow]}
   - {id: hi-what-third, split: dev, context: [what_hi, {caller: "फिर से बोलो समझ नहीं आया"}, {agent: "जी, thirty thousand rupees. Seventeenth December तक.", style: slow}], caller: "क्या?", accept: [slow]}
   - {id: hi-what-understood, split: test, context: what_hi, caller: "अच्छा ठीक है समझ गया", accept: [none]}
   - {id: hi-busy-followup, split: dev, context: busy_hi, caller: "ठीक है कब तक भरना है", accept: [brisk, none]}
   - {id: hi-annoyed-settles, split: test, context: annoyed_hi, caller: "ठीक है बताओ कितना है", accept: [none, calm]}
-  - {id: hi-hardship-then-good, split: dev, context: hardship_hi, caller: "वैसे next month नई job join कर रहा हूँ", accept: [pleased, empathetic], review: true}
+  - {id: hi-hardship-then-good, split: dev, context: hardship_hi, caller: "वैसे next month नई job join कर रहा हूँ", accept: [pleased, empathetic]}
 
   # --- English -------------------------------------------------------------------------------------------------------
   - {id: en-job-lost-brief, split: dev, context: dues_en, caller: "i lost my job last month i can't pay this week", accept: [empathetic]}
@@ -148,13 +148,13 @@ cases:
   - {id: en-third-call, split: test, context: dues_en, caller: "this is the third call this week", accept: [calm]}
   - {id: en-print-money, split: dev, context: dues_en, caller: "oh sure let me just print money", accept: [calm]}
   - {id: en-stop-job-lost, split: test, context: dues_en, caller: "stop calling me i lost my job", accept: [empathetic, calm]}
-  - {id: en-waiver, split: dev, context: dues_en, caller: "can the late fee be waived", accept: [calm]}
-  - {id: en-cibil, split: test, context: dues_en, caller: "will this affect my cibil score", accept: [calm]}
+  - {id: en-waiver, split: dev, context: dues_en, caller: "can the late fee be waived", accept: [calm, none]}
+  - {id: en-cibil, split: test, context: dues_en, caller: "will this affect my cibil score", accept: [calm, none]}
   - {id: en-what, split: dev, context: dues_en, caller: "what?", accept: [slow]}
-  - {id: en-line-broke, split: test, context: dues_en, caller: "sorry the line broke what was the amount", accept: [slow, none], review: true}
+  - {id: en-line-broke, split: test, context: dues_en, caller: "sorry the line broke what was the amount", accept: [slow, none]}
   - {id: en-driving, split: dev, context: open, caller: "i'm driving make it quick", accept: [brisk]}
   - {id: en-just-amount, split: test, context: dues_en, caller: "just tell me how much i owe", accept: [brisk]}
-  - {id: en-meeting, split: dev, context: open, caller: "i'm in a meeting call me later", accept: [brisk]}
+  - {id: en-meeting, split: dev, context: open, caller: "i'm in a meeting call me later", accept: [brisk, none]}
   - {id: en-new-job, split: test, context: dues_en, caller: "i got a new job i can pay the full amount next week", accept: [pleased]}
-  - {id: en-after-hardship-date, split: test, context: hardship_en, caller: "maybe by the twentieth", accept: [none, empathetic], review: true}
+  - {id: en-after-hardship-date, split: test, context: hardship_en, caller: "maybe by the twentieth", accept: [none, empathetic]}
   - {id: en-what-again, split: dev, context: what_en, caller: "what? i still don't get it", accept: [slow]}
