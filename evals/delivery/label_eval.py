@@ -41,6 +41,8 @@ DATE_NOTE = DATE_PROMPT.format("Tuesday, 15 December 2026", "11:30 AM", "Asia/Ko
 MODEL, TEMPERATURE, MAX_TOKENS = "anthropic/claude-haiku-4-5", 0.2, 150  # as in evals/harness/sim_call.py
 
 LABEL = re.compile(r"\[\s*([A-Za-z]+)\s*\]")
+# Dev cases that DELIVERY_PROMPT's examples paraphrase; their score is partly copied, so it is also shown without them.
+EXAMPLE_LIKE = {"hi-salary-unpaid", "hi-repeat-calls", "en-already-paid-angry", "hi-brother-pays"}
 FIRST_PIECE_CHARS = 40  # the LLM wrapper's buffer: an opening label past this delays the first word
 
 
@@ -103,7 +105,9 @@ def summarize(results):
 
     routine = [r for r in results if r["accept"] == ["none"]]
     styled = [r for r in results if "none" not in r["accept"]]
+    unseen = [r for r in results if r["id"] not in EXAMPLE_LIKE]
     print(f"accepted label        {share(results, lambda r: r['style'] in r['accept'])}")
+    print(f"  without example-like {share(unseen, lambda r: r['style'] in r['accept'])}")
     print(f"routine left alone    {share(routine, lambda r: r['style'] == 'none')}")
     print(f"style when one needed {share(styled, lambda r: r['style'] in r['accept'])}")
     print(f"broken labels         {share(results, lambda r: bool(r['broken']) or r['late_style'])}")

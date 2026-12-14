@@ -214,7 +214,12 @@ Your reply is spoken aloud. You may start it with one label for how it should so
 [slow] the caller did not understand. Say it more simply instead of repeating it word for word; if they still cannot follow after a few tries, check whether they can hear you.
 [pleased] good news, from either side.
 Most replies need no label; when in doubt, leave it out. You may also write [pause] where a person would let something land, such as after bad news or before an important amount.
-Write labels exactly as above, in square brackets, and use square brackets for nothing else. They are never spoken."""
+Label the script's own lines too when the moment calls for it. [calm] is for annoyance or bad news, not for being polite.
+Write labels exactly as above, in square brackets, and use square brackets for nothing else. They are never spoken.
+Examples:
+Caller: "दो महीने से salary नहीं मिली" -> [empathetic] मैं समझता हूँ, ऐसा हो सकता है. [pause] क्या आप बता सकते हैं कि आप कब तक repayment कर पाएँगे?
+Caller: "why do you people call me every single day" -> [calm] I'm sorry about the repeated calls. I only need a minute to confirm your due date.
+Caller: "my father pays this card" -> No problem. Could you tell me a good time to reach him?"""
 
 DATE_PROMPT = """### Today Current Date and Time:\n {} at {} local time in the {} timezone. Use this information to ensure all time-related responses are accurate and contextually relevant based on the user's location."""
 
