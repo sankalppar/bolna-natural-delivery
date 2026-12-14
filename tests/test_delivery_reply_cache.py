@@ -99,3 +99,18 @@ async def test_a_neutral_reply_without_figures_still_uses_the_cache():
 async def test_with_natural_delivery_off_the_cache_works_as_today():
     tm = _tm(_stored_cache(), natural_delivery=False)
     assert await _replays(tm, TEXT, "empathetic")
+
+
+async def test_a_styled_reading_once_stored_is_found_again():
+    """Capture and lookup must compute the same key from the same delivered text.
+    Without this: the styled reading is captured under one key and looked up under another, so it is learned
+    on every call and never replayed (all cost, no saving)."""
+    cache = _stored_cache()
+    tm = _tm(cache)
+    assert not await _replays(tm, TEXT, "empathetic")
+    [capture] = tm._response_captures.values()
+    prefix = cache.prefix("voice", "mulaw")
+    cache_module._manifests[prefix].keys.add(capture.object_key)
+    tts_clips.remember_clip(capture.object_key, encode_clip("mulaw", CHUNKS))
+
+    assert await _replays(_tm(cache), TEXT, "empathetic")

@@ -1,20 +1,18 @@
-"""The delivery shaper turns a reply's streamed text into what the voice receives: the same words, plus
-self-closing Cartesia tags for pace (<speed ratio="0.9"/>) and pauses (<break time="300ms"/>).
+"""The delivery shaper turns a reply's clean streamed text, and the cues the extractor found in it, into a delivery
+plan: runs of the reply's text, each with a speed (relative to the agent's configured speed), a pause before it,
+and a stress flag. Voice-specific syntax is the renderer's job (test_delivery_render.py).
 
-What it must guarantee, whatever the chunking:
-- the words spoken are exactly the reply's words: tags add delivery, never speech;
-- delivery is the same however the stream was cut, so a tag can never be lost, split or read aloud at a seam;
-- a neutral reply with no figures goes out untouched, and text is held back only while it may be part of a figure.
+It owns the deterministic rules (amounts, dates and digits slowed; a pause to let a figure land) and maps the
+LLM's style to pace. Whatever the chunking, the plan speaks exactly the reply and is the same plan.
+
+Each test names what goes wrong without it.
 """
 
 import random
-import re
 
 import pytest
 
-from bolna.helpers.delivery import DeliveryShaper, strip_tags
-
-TAG = re.compile(r'<speed ratio="(?P<speed>\d+(?:\.\d+)?)"/>|<break time="(?P<pause>\d+)ms"/>')
+from bolna.helpers.delivery import MAX_HELD_CHARS, DeliveryShaper
 
 # Replies from the baseline collections calls (runs/sim/baseline-v1), plus digit forms other prompts produce.
 DUES = (
@@ -41,34 +39,33 @@ REPLIES = [DUES, HARDSHIP, PHONE, DIGITS, PLAIN, BUSY, NEAR_MISS, URL]
 STYLES = ["neutral", "empathetic", "calm"]
 
 
-def render(pieces, style="neutral", base_speed=1.0):
-    """Feed the pieces as the synthesizer would, returning each string sent to the voice (flush last)."""
-    shaper = DeliveryShaper(style=style, base_speed=base_speed)
-    return [shaper.feed(piece) for piece in pieces] + [shaper.flush()]
+def plan(pieces, style="neutral", cues=None):
+    """The plan for a reply streamed as `pieces`. `cues` maps a piece index to feed() keyword arguments."""
+    shaper = DeliveryShaper(style=style)
+    out = []
+    for i, piece in enumerate(pieces):
+        out += shaper.feed(piece, **(cues or {}).get(i, {}))
+    return out + shaper.flush()
 
 
-def voiced(text, base_speed=1.0):
-    """(word, speed, pause_before_ms) for every spoken word, reading the tags the way the voice does."""
-    words, speed, pause, position = [], base_speed, 0, 0
-    for match in [*TAG.finditer(text), None]:
-        end = match.start() if match else len(text)
-        for word in text[position:end].split():
-            words.append((word, speed, pause))
+def voiced(spoken_runs):
+    """(word, speed, pause_before_ms, stressed) for every spoken word."""
+    words = []
+    for run in spoken_runs:
+        pause = run.pause_ms
+        for word in run.text.split():
+            words.append((word, run.speed, pause, run.stress))
             pause = 0
-        if match is None:
-            break
-        if match["speed"]:
-            speed = float(match["speed"])
-        else:
-            pause += int(match["pause"])
-        position = match.end()
     return words
 
 
+def spoken_text(spoken_runs):
+    return "".join(run.text for run in spoken_runs)
+
+
 def phrase(words, text):
-    """The voiced entries of the first occurrence of a phrase."""
     target = text.split()
-    spoken = [w for w, _, _ in words]
+    spoken = [w[0] for w in words]
     for i in range(len(spoken) - len(target) + 1):
         if spoken[i : i + len(target)] == target:
             return words[i : i + len(target)]
@@ -76,7 +73,7 @@ def phrase(words, text):
 
 
 def speeds(words, text):
-    return [speed for _, speed, _ in phrase(words, text)]
+    return [w[1] for w in phrase(words, text)]
 
 
 def pause_before(words, text):
@@ -84,7 +81,6 @@ def pause_before(words, text):
 
 
 def cuts(text, seed):
-    """Split text at random character positions: streamed chunks can split anywhere, mid-word included."""
     rng = random.Random(seed)
     points = sorted(rng.sample(range(1, len(text)), k=min(len(text) - 1, rng.randint(1, 12))))
     return [text[a:b] for a, b in zip([0, *points], [*points, len(text)])]
@@ -92,98 +88,98 @@ def cuts(text, seed):
 
 def splits(text):
     yield [text]
-    yield list(text)  # one character at a time
+    yield list(text)
     for seed in range(40):
         yield cuts(text, seed)
 
 
-# --- the words are the reply's words ---------------------------------------------------------------
+# --- C1: the words, under any chunking --------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("style", STYLES)
 @pytest.mark.parametrize("reply", REPLIES)
-def test_the_voice_speaks_exactly_the_reply(reply, style):
+def test_the_plan_speaks_exactly_the_reply(reply, style):
+    """Without this: a held figure is dropped at a seam, or a space doubles or vanishes ("thirtythousand")."""
     for pieces in splits(reply):
-        assert strip_tags("".join(render(pieces, style))) == reply
+        assert spoken_text(plan(pieces, style)) == reply
 
 
 @pytest.mark.parametrize("style", STYLES)
 @pytest.mark.parametrize("reply", REPLIES)
-def test_every_string_sent_carries_only_whole_tags(reply, style):
-    """A tag cut across two messages is read out as text."""
+def test_the_plan_does_not_depend_on_where_the_stream_was_cut(reply, style):
+    """Without this: "rupees thirty" | "thousand" slows "rupees thirty" and says "thousand" at full speed."""
+    whole = voiced(plan([reply], style))
     for pieces in splits(reply):
-        for sent in render(pieces, style):
-            leftover = TAG.sub("", sent)
-            assert "<" not in leftover and ">" not in leftover, sent
+        assert voiced(plan(pieces, style)) == whole, pieces
 
 
-@pytest.mark.parametrize("style", STYLES)
-@pytest.mark.parametrize("reply", REPLIES)
-def test_no_tag_lands_inside_a_word(reply, style):
-    for pieces in splits(reply):
-        assert not re.search(r"\w(?:<[^>]*>)+\w", "".join(render(pieces, style)))
+def test_a_figure_split_across_pieces_is_slowed_as_one():
+    """The LLM wrapper cut the amount in two: the second half must not come back at normal pace."""
+    pieces = ["As of today, your balance is rupees ", "thirty thousand, with a due date of the fifteenth ", "December."]
+    words = voiced(plan(pieces))
+    assert all(s < 1.0 for s in speeds(words, "rupees thirty thousand,"))
+    assert all(s < 1.0 for s in speeds(words, "fifteenth December."))
+    assert speeds(words, "with a due date") == [1.0] * 4
 
 
-@pytest.mark.parametrize("style", STYLES)
-@pytest.mark.parametrize("reply", REPLIES)
-def test_delivery_does_not_depend_on_where_the_stream_was_cut(reply, style):
-    whole = voiced("".join(render([reply], style)))
-    for pieces in splits(reply):
-        assert voiced("".join(render(pieces, style))) == whole, pieces
-
-
-def test_text_that_is_not_a_tag_is_left_alone():
-    assert strip_tags('Pay <speed ratio="0.85"/>rupees ten<speed ratio="1.0"/> by <break time="300ms"/>Friday.') == (
-        "Pay rupees ten by Friday."
-    )
-
-
-# --- the first word is not delayed --------------------------------------------------------------------
+# --- first word not delayed -------------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("reply", [PLAIN, HARDSHIP, BUSY, NEAR_MISS])
-def test_a_neutral_reply_without_figures_goes_out_untouched(reply):
+def test_a_neutral_reply_without_figures_is_voiced_as_today(reply):
+    """Without this: routine turns pick up pauses and pace changes nobody asked for (the false positive)."""
     for pieces in splits(reply):
-        assert "".join(render(pieces)) == reply
+        assert all(w[1:] == (1.0, 0, False) for w in voiced(plan(pieces)))
 
 
 @pytest.mark.parametrize("style", STYLES)
 def test_the_first_piece_goes_out_at_once(style):
-    shaper = DeliveryShaper(style=style)
-    assert strip_tags(shaper.feed("Perfect. As of today, your Bolna Credit Card ")) == (
+    """Without this: the shaper waits for a sentence end before releasing anything; first audio is late."""
+    assert spoken_text(DeliveryShaper(style=style).feed("Perfect. As of today, your Bolna Credit Card ")) == (
         "Perfect. As of today, your Bolna Credit Card "
     )
 
 
 def test_only_a_possible_figure_is_held_back():
     shaper = DeliveryShaper()
-    assert strip_tags(shaper.feed("shows an outstanding balance of rupees thirty ")) == (
-        "shows an outstanding balance of "
+    assert (
+        spoken_text(shaper.feed("shows an outstanding balance of rupees thirty ")) == "shows an outstanding balance of "
     )
     rest = shaper.feed("thousand, with a repayment ") + shaper.flush()
-    assert strip_tags(rest) == "rupees thirty thousand, with a repayment "
+    assert spoken_text(rest) == "rupees thirty thousand, with a repayment "
 
 
 def test_an_unfinished_word_waits_for_the_rest_of_it():
-    shaper = DeliveryShaper()
-    assert strip_tags(shaper.feed("Your balance is rupees thir")) == "Your balance is "
+    """Without this: "thir" is judged on its own, isn't a number, and goes out at full speed."""
+    assert spoken_text(DeliveryShaper().feed("Your balance is rupees thir")) == "Your balance is "
 
 
 def test_a_held_figure_goes_out_on_flush():
     shaper = DeliveryShaper()
     sent = shaper.feed("The amount is rupees thirty ")
-    assert "thirty" not in sent
+    assert "thirty" not in spoken_text(sent)
     words = voiced(sent + shaper.feed("thousand") + shaper.flush())
     assert all(s < 1.0 for s in speeds(words, "rupees thirty thousand"))
 
 
-def test_an_empty_shaper_sends_nothing():
+def test_an_empty_shaper_says_nothing():
     shaper = DeliveryShaper()
-    assert shaper.feed("") == ""
-    assert shaper.flush() == ""
+    assert shaper.feed("") == []
+    assert shaper.flush() == []
 
 
-# --- moment 2: amounts, dates and digits -----------------------------------------------------------------
+# --- C6: holding is bounded ---------------------------------------------------------------------------------------
+
+
+def test_a_long_run_of_digits_is_not_held_forever():
+    """Without this: a 40-digit reference number is held until the reply ends; the voice goes silent mid-reply."""
+    shaper = DeliveryShaper()
+    digits = " ".join(["nine"] * 40) + " "
+    released = spoken_text(shaper.feed("Your reference is " + digits))
+    assert len("Your reference is " + digits) - len(released) <= MAX_HELD_CHARS
+
+
+# --- C2: moment 2, figures -----------------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -199,59 +195,48 @@ def test_an_empty_shaper_sends_nothing():
     ],
 )
 def test_figures_are_slowed_and_the_pace_comes_back_after(reply, figure, before, after):
-    words = voiced("".join(render([reply])))
+    """Without this: "rupees thirty thousand" is rattled off at the same pace as "as of today" (moment 2),
+    or the slow pace sticks and the rest of the reply drags."""
+    words = voiced(plan([reply]))
     assert all(s < 1.0 for s in speeds(words, figure))
     assert speeds(words, before) == [1.0] * len(before.split())
     assert speeds(words, after) == [1.0] * len(after.split())
 
 
-def test_a_figure_split_across_pieces_is_slowed_as_one():
-    """The LLM wrapper cut the amount in two: the second half must not come back at normal pace."""
-    pieces = ["As of today, your balance is rupees ", "thirty thousand, with a due date of the fifteenth ", "December."]
-    words = voiced("".join(render(pieces)))
-    assert all(s < 1.0 for s in speeds(words, "rupees thirty thousand,"))
-    assert all(s < 1.0 for s in speeds(words, "fifteenth December."))
-    assert speeds(words, "with a due date") == [1.0] * 4
-
-
 @pytest.mark.parametrize("reply", [BUSY, NEAR_MISS])
 def test_a_number_word_in_passing_is_not_a_figure(reply):
-    assert all(speed == 1.0 for _, speed, _ in voiced("".join(render([reply]))))
+    """Without this: "about two minutes" and "one of our specialists" slow down for no reason."""
+    assert all(speed == 1.0 for _, speed, _, _ in voiced(plan([reply])))
 
 
 def test_a_pause_lets_a_figure_land_before_the_next_sentence():
-    words = voiced("".join(render([DUES])))
+    words = voiced(plan([DUES]))
     assert pause_before(words, "Missing this deadline") >= 250
     assert pause_before(words, "Would you like") >= 250
 
 
 def test_pauses_only_fall_between_sentences():
-    """Several breaks close together make the voice hallucinate, and a pause mid-clause sounds broken."""
-    words = voiced("".join(render([DUES])))
+    """Without this: a pause mid-clause sounds broken, and several breaks close together make the voice hallucinate."""
+    words = voiced(plan([DUES]))
     sentence_starts = {"Perfect.", "As", "Missing", "Would"}
-    assert all(pause == 0 for word, _, pause in words if word not in sentence_starts)
+    assert all(pause == 0 for word, _, pause, _ in words if word not in sentence_starts)
     assert pause_before(words, "As of today") == 0  # nothing to let land after "Perfect."
 
 
-def test_figures_slow_down_relative_to_a_configured_speed():
-    words = voiced("".join(render([DUES], base_speed=1.2)), base_speed=1.2)
-    assert all(s < 1.2 for s in speeds(words, "rupees thirty thousand,"))
-    assert speeds(words, "with a") == [1.2, 1.2]
-
-
-# --- moment 1: the reply's style -------------------------------------------------------------------------
+# --- C3: moment 1, the style --------------------------------------------------------------------------------------
 
 
 def test_an_empathetic_reply_is_slower_throughout_and_pauses_after_the_acknowledgement():
-    words = voiced("".join(render([HARDSHIP], "empathetic")))
-    assert all(speed < 1.0 for _, speed, _ in words)
+    """Without this: "I understand, these things can happen" in the same brisk read as the dues (moment 1)."""
+    words = voiced(plan([HARDSHIP], "empathetic"))
+    assert all(w[1] < 1.0 for w in words)
     assert pause_before(words, "May I know") >= 300
-    assert all(pause == 0 for word, _, pause in words if word != "May")
+    assert all(w[2] == 0 for w in words if w[0] != "May")
 
 
 def test_a_figure_in_an_empathetic_reply_slows_further_and_returns_to_the_reply_pace():
     reply = "I understand. You can pay rupees eight thousand now and the rest later."
-    words = voiced("".join(render([reply], "empathetic")))
+    words = voiced(plan([reply], "empathetic"))
     reply_pace = speeds(words, "You can pay")[0]
     assert reply_pace < 1.0
     assert all(s < reply_pace for s in speeds(words, "rupees eight thousand"))
@@ -259,11 +244,59 @@ def test_a_figure_in_an_empathetic_reply_slows_further_and_returns_to_the_reply_
 
 
 def test_a_calm_reply_is_unhurried_but_not_as_slow_as_an_empathetic_one():
-    calm = voiced("".join(render([PLAIN], "calm")))
-    empathetic = voiced("".join(render([PLAIN], "empathetic")))
+    calm = voiced(plan([PLAIN], "calm"))
+    empathetic = voiced(plan([PLAIN], "empathetic"))
     assert all(e[1] < c[1] < 1.0 for c, e in zip(calm, empathetic))
-    assert all(pause == 0 for _, _, pause in calm)
+    assert all(w[2] == 0 for w in calm)
 
 
 def test_an_unknown_style_is_voiced_neutrally():
-    assert "".join(render([HARDSHIP], "jubilant")) == HARDSHIP
+    """Without this: a style the LLM invented ("jubilant") crashes the shaper or picks a random pace."""
+    assert all(w[1:] == (1.0, 0, False) for w in voiced(plan([HARDSHIP], "jubilant")))
+
+
+# --- LLM cues: pauses, stress, a style switch ------------------------------------------------------------------------
+
+
+def test_a_pause_the_llm_asked_for_is_voiced():
+    reply = "I understand, these things can happen. May I know by when?"
+    words = voiced(plan([reply], cues={0: {"pauses": (reply.index("May"),)}}))
+    assert pause_before(words, "May I know") >= 250
+
+
+def test_a_pause_cue_next_to_a_figure_pause_is_one_pause():
+    """Without this: the LLM's pause and the figure rule's pause stack into an 800 ms gap, or two breaks."""
+    reply = "Your balance is rupees thirty thousand. Would you like to pay now?"
+    words = voiced(plan([reply], cues={0: {"pauses": (reply.index("Would"),)}}))
+    alone = voiced(plan([reply]))
+    assert pause_before(words, "Would you like") == pause_before(alone, "Would you like")
+
+
+def test_a_pause_cue_mid_word_waits_for_the_word_boundary():
+    """Without this: a cue offset that lands inside a word (a stale offset after a cut) splits the word in two."""
+    reply = "I understand. May I know?"
+    words = voiced(plan([reply], cues={0: {"pauses": (reply.index("ay"),)}}))
+    assert [w[0] for w in words] == reply.split()
+
+
+def test_stressed_words_are_marked_and_unchanged():
+    reply = "May I know by when you could pay?"
+    words = voiced(plan([reply], cues={0: {"stress": ((14, 18),)}}))
+    assert [w[0] for w in words if w[3]] == ["when"]
+    assert [w[0] for w in words] == reply.split()
+
+
+def test_a_style_switch_applies_from_the_next_sentence():
+    """Without this: a mid-reply "[neutral]" flips the pace mid-phrase, or is ignored."""
+    reply = "I understand. Your due date is the fifteenth."
+    words = voiced(plan([reply], "empathetic", cues={0: {"restyle": ((reply.index("Your"), "neutral"),)}}))
+    assert speeds(words, "I understand.")[0] < 1.0
+    assert speeds(words, "Your due date is the") == [1.0] * 5
+
+
+def test_a_cue_split_across_pieces_lands_on_the_right_word():
+    """Offsets are per piece: a pause cue in the second piece must not land at the same offset of the first."""
+    pieces = ["I understand, these things ", "can happen. May I know?"]
+    words = voiced(plan(pieces, cues={1: {"pauses": (pieces[1].index("May"),)}}))
+    assert pause_before(words, "May I know?") >= 250
+    assert pause_before(words, "can happen.") == 0

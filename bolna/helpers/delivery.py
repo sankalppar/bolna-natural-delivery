@@ -1,36 +1,105 @@
-"""Natural delivery: how a reply is voiced (pace and pauses), kept apart from what it says.
+"""Natural delivery: how a reply is voiced (pace, pauses, stress), kept apart from what it says.
 
-The planner picks a style for the next reply from the caller's words; the shaper turns the reply's streamed text
-into the text sent to the voice, adding Cartesia's self-closing <speed/> and <break/> tags. Only the voice sees
-the tags: marks, transcripts and history keep the LLM text.
+    LLM stream --> TagExtractor --> clean text --> history / transcript / marks
+                        |                \\
+                        |                 --> synthesizer push, with meta_info["delivery"] (style),
+                        |                     ["delivery_pauses"] and ["delivery_stress"] (offsets in that text)
+                        v
+                 DeliveryShaper (in a synthesizer that supports delivery) --> plan: [Spoken]
+                        |
+                 render(plan, provider) --> what the voice receives (Cartesia tags, or plain text)
 
-Stub: interface only. Everything is neutral and the text passes through unchanged.
+The LLM writes provider-independent labels: a style label opening the reply ("[empathetic]", "[calm]",
+"[neutral]"), "[pause]" between phrases, and "*word*" for stress. They never reach a voice, a transcript or
+the history; the history keeps the style in a hidden key and with_delivery_labels() puts it back only in
+the next LLM request, so the model keeps seeing how it labelled its earlier replies.
+
+STUB: interface only. Nothing is extracted or shaped; text passes through unchanged.
 """
 
 import re
+from dataclasses import dataclass
 
-TAG = re.compile(r'<speed ratio="\d+(?:\.\d+)?"/>|<break time="\d+ms"/>')
+STYLES = ("neutral", "empathetic", "calm")
+
+# A label is short; an opening bracket that has not closed within this many characters is ordinary text.
+MAX_LABEL_CHARS = 24
+# Most text the shaper may hold while deciding whether it is a figure.
+MAX_HELD_CHARS = 80
+
+# Cartesia sonic-3 accepts speed ratios in this range.
+CARTESIA_SPEED_RANGE = (0.6, 1.5)
+
+TAG = re.compile(r'<speed ratio="\d+(?:\.\d+)?"/>|<break time="\d+ms"/>|<volume ratio="\d+(?:\.\d+)?"/>')
 
 
-def plan_delivery(caller_text):
-    """The style for the reply to `caller_text`: "neutral", "empathetic" or "calm"."""
-    return "neutral"
+@dataclass(frozen=True)
+class Extracted:
+    """Clean text released by the extractor, and the delivery cues found in it."""
+
+    text: str = ""
+    style: str | None = None  # set once, on the piece where the opening label was read
+    pauses: tuple = ()  # offsets in `text` where a pause was asked for
+    stress: tuple = ()  # (start, end) offsets in `text` of stressed words
+    restyle: tuple = ()  # (offset, style): a style label mid-reply, applying from that offset
 
 
-def strip_tags(text):
-    """The words a tagged text speaks."""
-    return TAG.sub("", text)
+@dataclass(frozen=True)
+class Spoken:
+    """A run of reply text and how to voice it. speed is relative to the agent's configured speed."""
+
+    text: str
+    speed: float = 1.0
+    pause_ms: int = 0  # silence before this text
+    stress: bool = False
+
+
+class TagExtractor:
+    """Per reply: feed() each LLM piece, flush() at the end of the reply."""
+
+    def __init__(self):
+        self.style = "neutral"
+
+    def feed(self, text):
+        return Extracted(text=text)
+
+    def flush(self):
+        return Extracted()
+
+
+def clean_reply(text):
+    """A whole reply with every delivery label removed, for text that skips the streaming path."""
+    return text
 
 
 class DeliveryShaper:
-    """Shapes one reply. feed() each streamed piece and send what it returns; flush() at the end of the reply."""
+    """Per reply: turns clean text and its cues into a delivery plan."""
 
-    def __init__(self, style="neutral", base_speed=1.0):
+    def __init__(self, style="neutral"):
         self.style = style
-        self.base_speed = base_speed
 
-    def feed(self, text):
-        return text
+    def feed(self, text, pauses=(), stress=(), restyle=()):
+        return [Spoken(text)] if text else []
 
     def flush(self):
-        return ""
+        return []
+
+
+def supports_delivery(provider):
+    """Whether this synthesizer can voice a delivery plan; every other voice gets plain text."""
+    return False
+
+
+def render(plan, provider, base_speed=1.0):
+    """What the voice receives for a plan."""
+    return "".join(spoken.text for spoken in plan)
+
+
+def strip_tags(text):
+    """The words a Cartesia-tagged text speaks."""
+    return TAG.sub("", text)
+
+
+def with_delivery_labels(messages):
+    """The LLM request's messages: an assistant turn's hidden style is put back as its opening label."""
+    return messages
