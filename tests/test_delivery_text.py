@@ -44,6 +44,11 @@ LABELLED = [
         "[Note that the late fee applies after Friday.",
         "Note that the late fee applies after Friday.",
     ),
+    ("unclosed label", "I understand. [pause May I ask?", "I understand. May I ask?"),
+    ("cut off mid-label", "I understand, these things can happen. [pau", "I understand, these things can happen."),
+    ("doubled brackets", "I understand. [[pause]] May I ask?", "I understand. May I ask?"),
+    ("llm writes ssml", 'I understand.<break time="1s"/> May I ask?', "I understand. May I ask?"),
+    ("llm writes markdown", "**Note:** please pay by Friday.", "Note: please pay by Friday."),
     (
         "hinglish",
         "[empathetic] मैं समझती हूँ, ऐसा हो सकता है. [pause] आप कब तक payment कर पाएँगे?",
