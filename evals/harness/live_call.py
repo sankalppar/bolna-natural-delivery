@@ -10,7 +10,7 @@ Usage:
     .venv/bin/python evals/harness/live_call.py --delivery off        # today's Bolna, for before/after
     .venv/bin/python evals/harness/live_call.py --prompt figures      # dues, late fee and account number as data
 
-Press Enter to hang up. Writes runs/live/<tag>/: call.wav (you and the agent as heard, cut where you barged in),
+Press Enter or Ctrl+C to hang up (or it ends after --max-minutes). Writes runs/live/<tag>/: call.wav (you and the agent as heard, cut where you barged in),
 events.jsonl, output.json, transcript.txt, bolna.log.
 """
 
@@ -19,6 +19,7 @@ import asyncio
 import base64
 import json
 import logging
+import signal
 import sys
 import threading
 import time
@@ -141,6 +142,26 @@ class LivePhone(FakeWebSocket):
         super().write_wav(path)
 
 
+async def hang_up(max_minutes):
+    """Until Enter (in a terminal), Ctrl+C, or the time limit."""
+    loop, done = asyncio.get_running_loop(), asyncio.Event()
+    loop.add_signal_handler(signal.SIGINT, done.set)
+    if sys.stdin.isatty():
+        loop.add_reader(sys.stdin, done.set)
+        print(f"Press Enter or Ctrl+C to hang up (ends by itself after {max_minutes:g} min).")
+    else:
+        print(f"No keyboard attached: Ctrl+C to hang up, or it ends after {max_minutes:g} min.")
+    try:
+        await asyncio.wait_for(done.wait(), timeout=max_minutes * 60)
+    except asyncio.TimeoutError:
+        pass
+    finally:
+        loop.remove_signal_handler(signal.SIGINT)
+        if sys.stdin.isatty():
+            loop.remove_reader(sys.stdin)
+            sys.stdin.readline()
+
+
 async def run(out_dir, args):
     prompt, recipient = figures_prompt() if args.prompt == "figures" else (SYSTEM_PROMPT, {})
     events = []
@@ -168,8 +189,8 @@ async def run(out_dir, args):
         samplerate=CALLER_RATE, channels=1, dtype="int16", blocksize=MIC_FRAME, callback=phone.microphone
     )
     with speaker, mic:
-        print(f"Call started (natural delivery {args.delivery}, {args.prompt} prompt). Talk; press Enter to hang up.")
-        await asyncio.get_running_loop().run_in_executor(None, sys.stdin.readline)
+        print(f"Call started (natural delivery {args.delivery}, {args.prompt} prompt). Talk.")
+        await hang_up(args.max_minutes)
     acker.cancel()
     phone.incoming.put_nowait(None)  # hang up
     try:
@@ -193,6 +214,7 @@ def main():
     parser.add_argument("--prompt", choices=["monica", "figures"], default="monica")
     parser.add_argument("--voice-id", default="56e35e2d-6eb6-4226-ab8b-9776515a7094")  # Cartesia "Kavita"
     parser.add_argument("--tts-model", default="sonic-3.6")
+    parser.add_argument("--max-minutes", type=float, default=5)
     args = parser.parse_args()
 
     out_dir = REPO / "runs" / "live" / f"{args.tag}-{args.prompt}-delivery-{args.delivery}"
