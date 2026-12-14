@@ -38,7 +38,9 @@ CASES_FILE = Path(__file__).resolve().parent / "cases.yaml"
 SYSTEM_PROMPT = (REPO / "evals" / "agents" / "collections_monica.md").read_text()
 # Two days before the cases' due date, as the script's dues step assumes.
 DATE_NOTE = DATE_PROMPT.format("Tuesday, 15 December 2026", "11:30 AM", "Asia/Kolkata")
-MODEL, TEMPERATURE, MAX_TOKENS = "anthropic/claude-haiku-4-5", 0.2, 150  # as in evals/harness/sim_call.py
+# Any LiteLLM model id; Haiku 4.5 is what evals/harness/sim_call.py runs.
+MODEL = os.environ.get("EVAL_LLM_MODEL", "anthropic/claude-haiku-4-5")
+TEMPERATURE, MAX_TOKENS = 0.2, 150
 
 LABEL = re.compile(r"\[\s*([A-Za-z]+)\s*\]")
 # Dev cases that DELIVERY_PROMPT's examples paraphrase; their score is partly copied, so it is also shown without them.
@@ -147,6 +149,7 @@ async def main():
     with open(out_dir / "results.jsonl", "w") as f:
         for r in results:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    print(f"model: {MODEL}")
     summarize(results)
     print(f"-> {out_dir}")
 
