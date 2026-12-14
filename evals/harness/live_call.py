@@ -167,7 +167,7 @@ async def run(out_dir, args):
     events = []
     phone = LivePhone(events, asyncio.get_running_loop())
     manager = AssistantManager(
-        build_agent_config(args.voice_id, args.tts_model, natural_delivery=args.delivery == "on"),
+        build_agent_config(args.voice_id, args.tts_model, natural_delivery=args.delivery == "on", stt=args.stt),
         ws=phone,
         assistant_id="live_agent",
         prompt_responses={"task_1": {"system_prompt": prompt}},
@@ -189,7 +189,7 @@ async def run(out_dir, args):
         samplerate=CALLER_RATE, channels=1, dtype="int16", blocksize=MIC_FRAME, callback=phone.microphone
     )
     with speaker, mic:
-        print(f"Call started (natural delivery {args.delivery}, {args.prompt} prompt). Talk.")
+        print(f"Call started (natural delivery {args.delivery}, {args.prompt} prompt, {args.stt} STT). Talk.")
         await hang_up(args.max_minutes)
     acker.cancel()
     phone.incoming.put_nowait(None)  # hang up
@@ -215,6 +215,8 @@ def main():
     parser.add_argument("--voice-id", default="56e35e2d-6eb6-4226-ab8b-9776515a7094")  # Cartesia "Kavita"
     parser.add_argument("--tts-model", default="sonic-3.6")
     parser.add_argument("--max-minutes", type=float, default=5)
+    # multi: Deepgram nova-3 code-switching (Hindi, English, Hinglish); en: the English-only model sim_call uses.
+    parser.add_argument("--stt", choices=["multi", "en"], default="multi")
     args = parser.parse_args()
 
     out_dir = REPO / "runs" / "live" / f"{args.tag}-{args.prompt}-delivery-{args.delivery}"

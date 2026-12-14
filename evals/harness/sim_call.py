@@ -215,7 +215,7 @@ def llm_settings():
     return {"provider": "openai", "model": name} if provider == "openai" else {"provider": provider, "model": model}
 
 
-def build_agent_config(voice_id, tts_model, natural_delivery=False):
+def build_agent_config(voice_id, tts_model, natural_delivery=False, stt="en"):
     # Built directly: Assistant.add_task never puts a given transcriber into tools_config.
     tools = ToolsConfig(
         input={"format": "wav", "provider": "default"},
@@ -226,7 +226,10 @@ def build_agent_config(voice_id, tts_model, natural_delivery=False):
             # A dict: LlmAgent's validator rejects a model instance (examples/simple_assistant.py trips on this).
             llm_config=SimpleLlmAgent(**llm_settings(), temperature=0.1, max_tokens=150).model_dump(),
         ),
-        transcriber=Transcriber(provider="deepgram", model="nova-2", stream=True, language="en"),
+        # "multi": nova-3 code-switching, for a caller who speaks Hindi or mixes it with English.
+        transcriber=Transcriber(
+            provider="deepgram", model="nova-3" if stt == "multi" else "nova-2", stream=True, language=stt
+        ),
         synthesizer=Synthesizer(
             provider="cartesia",
             provider_config=CartesiaConfig(
