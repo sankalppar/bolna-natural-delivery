@@ -1,7 +1,7 @@
 """Which delivery label the LLM opens each reply with, scored against evals/delivery/cases.yaml.
 
 Each case is sent as Bolna would send it: the Monica prompt, the date note and DELIVERY_PROMPT as the system prompt,
-the call so far as messages (earlier replies carrying their label, as with_delivery_labels() puts it back), then the
+Bolna's language note for a caller its switcher would have moved to Hindi, the call so far as messages (earlier replies carrying their label, as with_delivery_labels() puts it back), then the
 caller's line. Only the reply's opening label is scored; the words are left to listening and the audio eval.
 
 Usage:
@@ -31,6 +31,7 @@ os.environ.setdefault("LITELLM_LOG", "ERROR")
 
 import litellm  # noqa: E402
 
+from bolna.agent_manager.task_manager import TaskManager  # noqa: E402
 from bolna.helpers.delivery import STYLES  # noqa: E402
 from bolna.prompts import DATE_PROMPT, DELIVERY_PROMPT  # noqa: E402
 
@@ -45,7 +46,11 @@ TEMPERATURE, MAX_TOKENS = 0.2, 150
 LABEL = re.compile(r"\[\s*([A-Za-z]+)\s*\]")
 # Dev cases that DELIVERY_PROMPT's examples paraphrase; their score is partly copied, so it is also shown without them.
 EXAMPLE_LIKE = {"hi-cant-this-week", "hi-repeat-calls", "en-already-paid-angry", "hi-brother-pays"}
-FIRST_PIECE_CHARS = 40  # the LLM wrapper's buffer: an opening label past this delays the first word
+FIRST_PIECE_CHARS = 40
+# The note Bolna's language switcher appends to the system prompt on a switch (it doesn't use self).
+LANGUAGE_NOTE = (
+    TaskManager._TaskManager__language_directive
+)  # the LLM wrapper's buffer: an opening label past this delays the first word
 
 
 def expand(context, contexts):
@@ -57,6 +62,8 @@ def expand(context, contexts):
 
 def messages_for(case, contexts):
     system = f"{SYSTEM_PROMPT}\n{DATE_NOTE}\n\n{DELIVERY_PROMPT}"
+    if case.get("switched"):
+        system += "\n\n" + LANGUAGE_NOTE(None, case["switched"])
     messages = [{"role": "system", "content": system}]
     for turn in expand(case["context"], contexts):
         if "caller" in turn:

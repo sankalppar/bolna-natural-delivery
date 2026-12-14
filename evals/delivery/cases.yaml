@@ -3,7 +3,8 @@
 # None of this is strict outside the routine cases: where two readings are fair, both are accepted.
 #
 # A context is a list of turns; a string in it names a context below and expands in place. An agent turn's style is
-# the hidden label history would hold for it.
+# the hidden label history would hold for it. switched: hi marks a caller who spoke Hindi before choosing a language;
+# Bolna's language switcher would have moved the call to Hindi, so the eval adds the note it installs.
 
 contexts:
   open:
@@ -91,12 +92,12 @@ cases:
   - {id: hi-guide-me, split: test, context: pay_now_hi, caller: "हाँ अभी बता दो कैसे करना है", accept: [none]}
   - {id: hi-number-confirm, split: dev, context: dispute_hi, caller: "number वही है nine eight two zero", accept: [none]}
   - {id: hi-whatsapp, split: test, context: dispute_hi, caller: "WhatsApp पे भेज दो", accept: [none]}
-  - {id: hi-go-ahead, split: dev, context: open, caller: "हाँ बोलिए", accept: [none]}
+  - {id: hi-go-ahead, split: dev, switched: hi, context: open, caller: "हाँ बोलिए", accept: [none]}
   - {id: hi-choose-hindi, split: test, context: lang_hi, caller: "हिंदी में बात करो", accept: [none]}
   - {id: hi-hmm-ok, split: dev, context: dues_hi, caller: "hmm ठीक है", accept: [none]}
   - {id: hi-minimum-due, split: test, context: dues_hi, caller: "minimum कितना भरना पड़ेगा", accept: [none]}
   - {id: hi-card-blocked, split: dev, context: dues_hi, caller: "card block हो गया है pay करने से खुल जाएगा", accept: [none]}
-  - {id: hi-callback-time, split: test, context: open, caller: "कल शाम पाँच बजे call कर लेना", accept: [none, brisk]}
+  - {id: hi-callback-time, split: test, switched: hi, context: open, caller: "कल शाम पाँच बजे call कर लेना", accept: [none, brisk]}
 
   # --- Hinglish: annoyed, bad news -----------------------------------------------------------------------------------
   - {id: hi-repeat-calls, split: dev, context: dues_hi, caller: "कितनी बार call करोगे यार कल भी किया था", accept: [calm]}
@@ -108,8 +109,8 @@ cases:
   - {id: hi-cibil, split: dev, context: dues_hi, caller: "late हुआ तो CIBIL खराब होगा क्या", accept: [calm, none]}
 
   # --- Hinglish: short of time, didn't understand, good news ---------------------------------------------------------
-  - {id: hi-driving, split: test, context: open, caller: "driving कर रहा हूँ जल्दी बोलो", accept: [brisk]}
-  - {id: hi-meeting, split: dev, context: open, caller: "meeting में हूँ बाद में call करो", accept: [brisk, none]}
+  - {id: hi-driving, split: test, switched: hi, context: open, caller: "driving कर रहा हूँ जल्दी बोलो", accept: [brisk]}
+  - {id: hi-meeting, split: dev, switched: hi, context: open, caller: "meeting में हूँ बाद में call करो", accept: [brisk, none]}
   - {id: hi-just-amount, split: test, context: dues_hi, caller: "जल्दी बताओ कितना देना है बस", accept: [brisk]}
   - {id: hi-what, split: dev, context: dues_hi, caller: "क्या? फिर से बोलिए", accept: [slow]}
   - {id: hi-missed-amount, split: test, context: dues_hi, caller: "sorry amount क्या बताया समझ नहीं आया", accept: [slow]}
@@ -123,7 +124,7 @@ cases:
   - {id: hi-what-again, split: test, context: what_hi, caller: "फिर से बोलो समझ नहीं आया", accept: [slow]}
   - {id: hi-what-third, split: dev, context: [what_hi, {caller: "फिर से बोलो समझ नहीं आया"}, {agent: "जी, thirty thousand rupees. Seventeenth December तक.", style: slow}], caller: "क्या?", accept: [slow]}
   - {id: hi-what-understood, split: test, context: what_hi, caller: "अच्छा ठीक है समझ गया", accept: [none]}
-  - {id: hi-busy-followup, split: dev, context: busy_hi, caller: "ठीक है कब तक भरना है", accept: [brisk, none]}
+  - {id: hi-busy-followup, split: dev, switched: hi, context: busy_hi, caller: "ठीक है कब तक भरना है", accept: [brisk, none]}
   - {id: hi-annoyed-settles, split: test, context: annoyed_hi, caller: "ठीक है बताओ कितना है", accept: [none, calm]}
   - {id: hi-hardship-then-good, split: dev, context: hardship_hi, caller: "वैसे next month नई job join कर रहा हूँ", accept: [pleased, empathetic]}
 
