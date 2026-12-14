@@ -20,40 +20,35 @@ from bolna.helpers.delivery import (
 )
 from bolna.providers import SUPPORTED_SYNTHESIZER_MODELS
 
+# Only these exact labels are interpreted: [empathetic], [calm], [neutral] (opening the reply or switching style
+# mid-reply) and [pause]. Anything else in brackets is the LLM's text and goes out as written, as it does today.
 # (case, what the LLM wrote, the clean reply that history keeps)
 LABELLED = [
     (
         "labels",
-        "[empathetic] I understand, these things can happen. [pause] May I know by *when* you could pay?",
+        "[empathetic] I understand, these things can happen. [pause] May I know by when you could pay?",
         "I understand, these things can happen. May I know by when you could pay?",
     ),
-    ("shouted label", "[EMPATHETIC] I understand.", "I understand."),
-    ("spaced label", "  [ calm ]\nI understand.", "I understand."),
-    ("stage direction", "(softly) I understand. *sighs* It happens.", "I understand. It happens."),
-    ("unknown label", "[sad] I understand.", "I understand."),
     (
         "style switch",
         "[empathetic] I understand. [neutral] Your due date is the 15th.",
         "I understand. Your due date is the 15th.",
     ),
-    ("doubled pause", "I understand. [pause][pause] May I ask?", "I understand. May I ask?"),
     ("label only", "[calm] [pause]", ""),
-    ("unclosed stress", "May I know by *when you could pay?", "May I know by when you could pay?"),
-    (
-        "unclosed bracket",
-        "[Note that the late fee applies after Friday.",
-        "Note that the late fee applies after Friday.",
-    ),
-    ("unclosed label", "I understand. [pause May I ask?", "I understand. May I ask?"),
-    ("cut off mid-label", "I understand, these things can happen. [pau", "I understand, these things can happen."),
-    ("doubled brackets", "I understand. [[pause]] May I ask?", "I understand. May I ask?"),
-    ("llm writes ssml", 'I understand.<break time="1s"/> May I ask?', "I understand. May I ask?"),
-    ("llm writes markdown", "**Note:** please pay by Friday.", "Note: please pay by Friday."),
     (
         "hinglish",
         "[empathetic] मैं समझती हूँ, ऐसा हो सकता है. [pause] आप कब तक payment कर पाएँगे?",
         "मैं समझती हूँ, ऐसा हो सकता है. आप कब तक payment कर पाएँगे?",
     ),
+]
+# The LLM broke the convention. Not ours to repair (was "[pause" a label or a word?): it goes out as written.
+# What matters is that it can't stall the reply or swallow text, and that a later label still works.
+MALFORMED = [
+    ("unclosed bracket", "[Note that the late fee applies after Friday and interest is added daily."),
+    ("unclosed label", "I understand. [pause May I ask when you could pay the remaining amount?"),
+    ("cut off mid-label", "I understand, these things can happen. [pau"),
+    ("unknown label", "[sad] I understand, these things can happen."),
+    ("recovers after", "I understand. [pause May I ask when you could pay the rest? [pause] Thank you."),
 ]
 # Replies that must reach the voice exactly as written.
 UNCHANGED = [
@@ -65,7 +60,7 @@ UNCHANGED = [
 ]
 AMOUNT = "Your EMI of ₹1,24,500 is due on the 15th."
 BOOKING = "Your booking ID is BK7Q29X4, and the refund goes to the same card."
-ALL_REPLIES = [raw for _, raw, _ in LABELLED] + [raw for _, raw in UNCHANGED] + [AMOUNT, BOOKING]
+ALL_REPLIES = [raw for _, raw, _ in LABELLED] + [raw for _, raw in UNCHANGED + MALFORMED] + [AMOUNT, BOOKING]
 OTHER_VOICES = sorted(p for p in SUPPORTED_SYNTHESIZER_MODELS if p != "cartesia")
 TAG = re.compile(r'<speed ratio="[\d.]+"/>|<break time="\d+ms"/>|<volume ratio="[\d.]+"/>')
 
@@ -77,7 +72,7 @@ def sent_to_voice(pieces, provider="cartesia"):
         out = extractor.feed(piece) if piece is not None else extractor.flush()
         if shaper is None and (out.text or out.style or piece is None):
             shaper = DeliveryShaper(style=out.style or "neutral")
-        plan = shaper.feed(out.text, out.pauses, out.stress, out.restyle) if shaper else []
+        plan = shaper.feed(out.text, out.pauses, out.restyle) if shaper else []
         if piece is None:
             plan += shaper.flush()
         sent.append(render(plan, provider))
@@ -101,8 +96,7 @@ def splits(text):
 def test_1_the_voice_says_the_reply_and_never_a_label(case, raw, clean):
     """Fails when, for example:
     - the pieces "[empa" + "thetic] I understand" reach the voice as text: it says "empa thetic I understand";
-    - "(softly)", "*sighs*" or "[sad]" is read out; "[pause]" is spoken instead of paused;
-    - an unclosed "[Note that..." or "*when" swallows the rest of the reply;
+    - "[pause]" is spoken instead of paused, or a mid-reply "[neutral]" is read out;
     - a word is lost or doubled at a cut ("thirtythousand", "the the")."""
     for pieces in splits(raw):
         assert no_space(strip_tags("".join(sent_to_voice(pieces)))) == no_space(clean), pieces
@@ -178,3 +172,21 @@ def test_6_text_is_held_only_as_long_as_it_must_be():
     reference = "Your reference is " + "nine " * 40
     released = no_space(strip_tags(sent_to_voice([reference, "thank you."])[0]))
     assert len(no_space(reference)) - len(released) <= MAX_HELD_CHARS
+
+
+@pytest.mark.parametrize("case, raw", MALFORMED, ids=[c for c, _ in MALFORMED])
+def test_7_an_llm_that_breaks_the_convention_cannot_stall_or_swallow_the_reply(case, raw):
+    """Not a repair: what the LLM wrote goes out as written. Fails when, for example:
+    - "[Note that the late fee..." is held waiting for a "]" that never comes, and the agent goes silent;
+    - a reply cut off by max_tokens at "[pau" never sends its last piece, so the turn never ends;
+    - "[sad]" or an unclosed "[pause" is deleted, taking real words with it;
+    - after one broken label the extractor stays stuck, and the valid "[pause]" later in the reply is read out."""
+    fed, released = "", ""
+    extractor_pieces = list(raw)  # one character at a time: the worst case for holding
+    sent = sent_to_voice(extractor_pieces)
+    for char, out in zip(extractor_pieces, sent):
+        fed += char
+        released += strip_tags(out)
+        assert len(fed) - len(released) <= MAX_LABEL_CHARS, (case, fed)
+    expected = raw.replace(" [pause] Thank", " Thank")  # the one valid label, in "recovers after"
+    assert no_space(strip_tags("".join(sent))) == no_space(expected)

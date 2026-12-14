@@ -1,9 +1,9 @@
-"""Natural delivery: how a reply is voiced (pace, pauses, stress), kept apart from what it says.
+"""Natural delivery: how a reply is voiced (pace and pauses), kept apart from what it says.
 
     LLM stream --> TagExtractor --> clean text --> history / transcript / marks
                         |                \\
-                        |                 --> synthesizer push, with meta_info["delivery_style"], and
-                        |                     ["delivery_pauses"] / ["delivery_stress"] (offsets in that piece's text)
+                        |                 --> synthesizer push, with meta_info["delivery_style"] and
+                        |                     ["delivery_pauses"] (offsets in that piece's text)
                         v
                  DeliveryShaper (in a synthesizer that supports delivery) --> plan: [Spoken]
                         |
@@ -13,8 +13,9 @@ The voice may be sent more than the words (tags, pauses) or other forms of them 
 twenty-four thousand five hundred"), but history, transcripts and marks only ever hold the clean LLM text.
 
 The LLM writes provider-independent labels: a style label opening the reply ("[empathetic]", "[calm]",
-"[neutral]"), "[pause]" between phrases, and "*word*" for stress. They never reach a voice, a transcript or
-the history; the history keeps the style in a hidden key and with_delivery_labels() puts it back only in
+"[neutral]"), which may also switch style mid-reply, and "[pause]" between phrases. Only these exact labels are
+read; anything else is the LLM's text and goes out as written. A possible label is held at most MAX_LABEL_CHARS,
+so a broken one can never stall the reply. Labels never reach a voice, a transcript or the history; the history keeps the style in a hidden key and with_delivery_labels() puts it back only in
 the next LLM request, so the model keeps seeing how it labelled its earlier replies.
 
 STUB: interface only. Nothing is extracted or shaped; text passes through unchanged.
@@ -43,7 +44,6 @@ class Extracted:
     text: str = ""
     style: str | None = None  # set once, on the piece where the opening label was read
     pauses: tuple = ()  # offsets in `text` where a pause was asked for
-    stress: tuple = ()  # (start, end) offsets in `text` of stressed words
     restyle: tuple = ()  # (offset, style): a style label mid-reply, applying from that offset
 
 
@@ -54,7 +54,6 @@ class Spoken:
     text: str
     speed: float = 1.0
     pause_ms: int = 0  # silence before this text
-    stress: bool = False
 
 
 class TagExtractor:
@@ -81,7 +80,7 @@ class DeliveryShaper:
     def __init__(self, style="neutral"):
         self.style = style
 
-    def feed(self, text, pauses=(), stress=(), restyle=()):
+    def feed(self, text, pauses=(), restyle=()):
         return [Spoken(text)] if text else []
 
     def flush(self):

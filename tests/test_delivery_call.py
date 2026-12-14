@@ -27,7 +27,7 @@ from bolna.synthesizer.deepgram_synthesizer import DeepgramSynthesizer
 from bolna.synthesizer.synthesizer_pool import SynthesizerPool
 
 # A reply as the LLM wrapper yields it: ~40-character pieces cut at the last space, the space dropped.
-TAGGED = ["[empathetic] I understand, these", "things can happen. [pause] May I know by", "*when* you could pay?"]
+TAGGED = ["[empathetic] I understand, these", "things can happen. [pause] May I know by", "when you could pay?"]
 CLEAN = "I understand, these things can happen. May I know by when you could pay?"
 UNTAGGED = ["Great, thank you. Before we begin,", "would you like Hindi or English?"]
 
@@ -136,7 +136,7 @@ def sent(synth, sequence_id=None):
 
 async def test_1_labels_reach_neither_history_nor_marks_and_delivery_reaches_the_voice():
     """LLM pieces -> generation loop -> Cartesia, end to end. Fails when, for example:
-    - history stores "[empathetic] I understand ... [pause] May I know by *when*": the reply is accumulated
+    - history stores "[empathetic] I understand ... [pause] May I know by when": the reply is accumulated
       (llm_response += data) before the stop-word filter, so a filter placed there cleans only the voice;
     - the label is removed but its meaning lost, and the reply is voiced with no pause;
     - mark text carries tags: the heard-text match then fails and an interrupted reply vanishes from history."""
