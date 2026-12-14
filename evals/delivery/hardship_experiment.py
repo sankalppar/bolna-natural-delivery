@@ -6,6 +6,7 @@ normal pace and slightly slower. Replies are sent in Bolna-style 40-character pi
 
 Usage:
     .venv/bin/python evals/delivery/hardship_experiment.py --tag v1
+    .venv/bin/python evals/delivery/hardship_experiment.py --tag v2 --round 2   # pause length at the slower pace
 
 Writes runs/hardship/<tag>/: clips/*.wav, index.md (what each clip was sent), blind/<language>/NN.wav and
 blind/key.json. Asks before spending Cartesia credits.
@@ -46,21 +47,30 @@ LINES = {
     "hi": {
         "caller": "मेरी job चली गई last month, इस week pay नहीं कर पाऊँगा.",
         "today": "मैं समझती हूँ. आपकी EMI ₹8,500 की fifteenth को due है. क्या आप UPI से pay करना चाहेंगे?",
-        "ack": "मुझे ये सुनकर सच में बहुत दुख हुआ.",
-        "rest": "आज ही sort out करने का कोई pressure नहीं है. मैं check कर सकती हूँ कि date आगे बढ़ सकती है या नहीं.",
+        "ack": "मैं आपकी परेशानी समझ सकती हूँ.",  # v1 had "मुझे ये सुनकर सच में बहुत दुख हुआ": too personal
+        "rest": "आज ही payment करने का कोई pressure नहीं है. मैं check कर सकती हूँ कि due date आगे बढ़ सकती है या नहीं.",
     },
 }
 
 
-def clips_for(lines):
-    """(name, text, speed) per clip."""
-    clips = [("today", lines["today"], 1.0)]
-    for pause in (False, True):
-        for speed in (1.0, SLOWER):
-            text = f"{lines['ack']} {PAUSE if pause else ''}{lines['rest']}"
-            name = "want" + ("-pause" if pause else "") + ("-slower" if speed != 1.0 else "")
-            clips.append((name, text, speed))
-    return clips
+def clips_for(lines, round_):
+    """(name, text, speed) per clip. Round 1: today, and pause x pace. Round 2: the slower pace, pause length."""
+    if round_ == "1":
+        clips = [("today", lines["today"], 1.0)]
+        for pause in (False, True):
+            for speed in (1.0, SLOWER):
+                text = f"{lines['ack']} {PAUSE if pause else ''}{lines['rest']}"
+                name = "want" + ("-pause" if pause else "") + ("-slower" if speed != 1.0 else "")
+                clips.append((name, text, speed))
+        return clips
+    return [
+        (f"want-pause{ms}-slower" if ms else "want-slower", f"{lines['ack']} {pause_tag(ms)}{lines['rest']}", SLOWER)
+        for ms in (0, 200, 400)
+    ]
+
+
+def pause_tag(ms):
+    return f'<break time="{ms}ms"/>' if ms else ""
 
 
 def sent_pieces(text):
@@ -76,11 +86,12 @@ def upsample(pcm):
 async def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--tag", default="v1")
+    parser.add_argument("--round", default="1", choices=["1", "2"])
     args = parser.parse_args()
     out = REPO / "runs" / "hardship" / args.tag
     (out / "clips").mkdir(parents=True, exist_ok=True)
 
-    plan = {language: clips_for(lines) for language, lines in LINES.items()}
+    plan = {language: clips_for(lines, args.round) for language, lines in LINES.items()}
     todo = [
         text
         for language, clips in plan.items()
