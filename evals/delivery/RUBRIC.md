@@ -10,7 +10,7 @@ The label describes **how the reply should be voiced**, not the caller's emotion
 | Label | Roughly when | Examples |
 |---|---|---|
 | *(none)* | Most turns. When in doubt, no label. | Confirming details, reading the dues, "can't pay this week" with no reason, a disputed amount (that's discussing specifics) |
-| `[empathetic]` | The caller is going through something hard, or bad news lands on someone who is | Lost job, illness, a death in the family, "things are tight right now" |
+| `[empathetic]` | The caller is going through something hard, or bad news lands on someone who is | Lost job, illness, a death in the family, "this month has been really hard" |
 | `[calm]` | The caller is annoyed with the call or the company, or the reply gives bad news | "Third call this week", "stop calling me"; a waiver isn't possible, the card is blocked |
 | `[brisk]` | The caller is short of time | "I'm driving", "make it quick", "just tell me the amount" |
 | `[slow]` | The caller didn't understand | "What?", "kya? phir se boliye", "I didn't get the amount" |

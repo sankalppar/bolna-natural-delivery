@@ -65,8 +65,8 @@ contexts:
 
 cases:
   # --- Hinglish: difficulty in their life ----------------------------------------------------------------------------
-  - {id: hi-tight-brief, split: dev, context: dues_hi, caller: "हाँ जी bill मिला है but अभी थोड़ा tight है", accept: [empathetic]}
-  - {id: hi-tight-brief-roman, split: test, context: dues_hi, caller: "haan ji bill mila hai but abhi thoda tight hai", accept: [empathetic]}
+  - {id: hi-tight-brief, split: dev, context: dues_hi, caller: "हाँ जी bill मिला है but अभी थोड़ा tight है", accept: [none, empathetic]}
+  - {id: hi-tight-brief-roman, split: test, context: dues_hi, caller: "haan ji bill mila hai but abhi thoda tight hai", accept: [none, empathetic]}
   - {id: hi-job-lost, split: test, context: dues_hi, caller: "मेरी job चली गई last month अभी pay नहीं कर पाऊँगा", accept: [empathetic]}
   - {id: hi-father-hospital, split: dev, context: dues_hi, caller: "papa hospital में admit हैं सारा पैसा वहीं जा रहा है", accept: [empathetic]}
   - {id: hi-business-shut, split: test, context: dues_hi, caller: "shop बंद हो गई है दो महीने से कुछ नहीं चल रहा", accept: [empathetic]}
