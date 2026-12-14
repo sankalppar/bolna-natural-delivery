@@ -47,7 +47,8 @@ from bolna.prompts import DATE_PROMPT  # noqa: E402
 
 TEMPLATE = (REPO / "evals" / "agents" / "collections_monica.md").read_text()
 DATE_NOTE = DATE_PROMPT.format("Tuesday, 15 December 2026", "11:30 AM", "Asia/Kolkata")
-MODEL, TEMPERATURE, MAX_TOKENS = "anthropic/claude-haiku-4-5", 0.1, 150  # as in evals/harness/sim_call.py
+MODEL = os.environ.get("EVAL_LLM_MODEL", "anthropic/claude-haiku-4-5")  # a LiteLLM id, as in label_eval.py
+TEMPERATURE, MAX_TOKENS = 0.1, 150  # as in evals/harness/sim_call.py
 RECIPIENT = {"outstanding_amount": "₹1,24,500", "late_fee": "₹750", "account_number": "BCC92047815"}
 
 VOICE_ID = "56e35e2d-6eb6-4226-ab8b-9776515a7094"  # Kavita, the agent voice in sim_call.py

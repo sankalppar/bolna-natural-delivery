@@ -39,7 +39,7 @@ CASES_FILE = Path(__file__).resolve().parent / "cases.yaml"
 SYSTEM_PROMPT = (REPO / "evals" / "agents" / "collections_monica.md").read_text()
 # Two days before the cases' due date, as the script's dues step assumes.
 DATE_NOTE = DATE_PROMPT.format("Tuesday, 15 December 2026", "11:30 AM", "Asia/Kolkata")
-# Any LiteLLM model id; Haiku 4.5 is what evals/harness/sim_call.py runs.
+# Any LiteLLM model id; evals/harness/sim_call.py and figures_experiment.py read the same setting.
 MODEL = os.environ.get("EVAL_LLM_MODEL", "anthropic/claude-haiku-4-5")
 TEMPERATURE, MAX_TOKENS = 0.1, 150  # Bolna's default temperature; max_tokens as in sim_call.py
 

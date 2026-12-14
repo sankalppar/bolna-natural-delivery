@@ -207,6 +207,14 @@ def _to_pcm16(raw):
     return np.frombuffer(raw[: len(raw) // 2 * 2], dtype=np.int16)
 
 
+def llm_settings():
+    """Bolna's provider and model for the LiteLLM id in EVAL_LLM_MODEL: OpenAI through Bolna's own OpenAI client,
+    anything else through its LiteLLM wrapper."""
+    model = os.environ.get("EVAL_LLM_MODEL", "anthropic/claude-haiku-4-5")
+    provider, name = model.split("/", 1)
+    return {"provider": "openai", "model": name} if provider == "openai" else {"provider": provider, "model": model}
+
+
 def build_agent_config(voice_id, tts_model):
     # Built directly: Assistant.add_task never puts a given transcriber into tools_config.
     tools = ToolsConfig(
@@ -216,9 +224,7 @@ def build_agent_config(voice_id, tts_model):
             agent_type="simple_llm_agent",
             agent_flow_type="streaming",
             # A dict: LlmAgent's validator rejects a model instance (examples/simple_assistant.py trips on this).
-            llm_config=SimpleLlmAgent(
-                provider="anthropic", model="anthropic/claude-haiku-4-5", temperature=0.1, max_tokens=150
-            ).model_dump(),
+            llm_config=SimpleLlmAgent(**llm_settings(), temperature=0.1, max_tokens=150).model_dump(),
         ),
         transcriber=Transcriber(provider="deepgram", model="nova-2", stream=True, language="en"),
         synthesizer=Synthesizer(
