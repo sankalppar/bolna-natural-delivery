@@ -6,7 +6,7 @@ caller's line. Only the reply's opening label is scored; the words are left to l
 
 Usage:
     .venv/bin/python evals/delivery/label_eval.py                     # dev split
-    .venv/bin/python evals/delivery/label_eval.py --split test --repeats 3 --tag v1
+    .venv/bin/python evals/delivery/label_eval.py --split test --tag v1
 
 Writes runs/label_eval/<tag>/results.jsonl and prints the summary.
 """
@@ -41,7 +41,7 @@ SYSTEM_PROMPT = (REPO / "evals" / "agents" / "collections_monica.md").read_text(
 DATE_NOTE = DATE_PROMPT.format("Tuesday, 15 December 2026", "11:30 AM", "Asia/Kolkata")
 # Any LiteLLM model id; Haiku 4.5 is what evals/harness/sim_call.py runs.
 MODEL = os.environ.get("EVAL_LLM_MODEL", "anthropic/claude-haiku-4-5")
-TEMPERATURE, MAX_TOKENS = 0.2, 150
+TEMPERATURE, MAX_TOKENS = 0.1, 150  # Bolna's default temperature; max_tokens as in sim_call.py
 
 LABEL = re.compile(r"\[\s*([A-Za-z]+)\s*\]")
 # Dev cases that DELIVERY_PROMPT's examples paraphrase; their score is partly copied, so it is also shown without them.
@@ -121,6 +121,8 @@ def summarize(results):
     print(f"style when one needed {share(styled, lambda r: r['style'] in r['accept'])}")
     print(f"broken labels         {share(results, lambda r: bool(r['broken']) or r['late_style'])}")
     print(f"label in first piece  {share(results, lambda r: r['in_first_piece'])}")
+    print(f"pauses, routine       {share(routine, lambda r: r['pauses'] > 0)}")
+    print(f"pauses, styled        {share(styled, lambda r: r['pauses'] > 0)}")
     by_label = Counter()
     for r in styled:
         for label in r["accept"]:

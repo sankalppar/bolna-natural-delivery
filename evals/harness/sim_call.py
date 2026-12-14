@@ -217,7 +217,7 @@ def build_agent_config(voice_id, tts_model):
             agent_flow_type="streaming",
             # A dict: LlmAgent's validator rejects a model instance (examples/simple_assistant.py trips on this).
             llm_config=SimpleLlmAgent(
-                provider="anthropic", model="anthropic/claude-haiku-4-5", temperature=0.2, max_tokens=150
+                provider="anthropic", model="anthropic/claude-haiku-4-5", temperature=0.1, max_tokens=150
             ).model_dump(),
         ),
         transcriber=Transcriber(provider="deepgram", model="nova-2", stream=True, language="en"),
