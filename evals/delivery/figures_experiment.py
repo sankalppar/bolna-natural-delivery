@@ -11,6 +11,7 @@ step will hold it). One clip per group sends the LLM's words cut inside the figu
 
 Usage:
     .venv/bin/python evals/delivery/figures_experiment.py --tag v1
+    .venv/bin/python evals/delivery/figures_experiment.py --tag id-v1 --round id   # reuses v1's LLM replies
 
 Writes runs/figures/<tag>/: replies.json, clips/*.wav, index.md (what each clip was sent), and blind/ (each group's
 clips shuffled as 01.wav, 02.wav, ...) with blind/key.json.
@@ -207,6 +208,38 @@ def clips_for(digits_reply, words_reply, kind):
     return clips
 
 
+# Round 2, account number only: a pause before it, and what separates the groups, judged by writing it down.
+ID_VARIANTS = [
+    ("a-commas", "", ", ", False),
+    ("b-lead-commas", '<break time="400ms"/>', ", ", False),
+    ("c-lead-stops", '<break time="400ms"/>', ". ", False),
+    ("d-lead-commas-sentence-slow", '<break time="400ms"/>', ", ", True),
+]
+SENTENCE_SLOW = 0.92
+
+
+def account_clips(reply):
+    """(name, pieces, model) per ID_VARIANTS, the amount in words as in round 1."""
+    clips = []
+    for name, lead, separator, sentence_slow in ID_VARIANTS:
+        spans = [
+            (f.start, f.end, lead + separator.join(f.groups) if len(f.groups) > 1 else f.groups[0])
+            for f in figures(reply)
+        ]
+        text, protected = with_spans(reply, spans, slow=False)
+        if sentence_slow:  # the whole sentence holding the account number, so the pace doesn't change mid-sentence
+            lo, hi = next((lo, hi) for lo, hi in protected if "<break" in text[lo:hi])
+            start = max(text.rfind(". ", 0, lo) + 2, text.rfind("\n", 0, lo) + 1, 0)
+            end = min(i for i in (text.find(". ", hi), text.find("\n", hi), len(text)) if i != -1)
+            opening, closing = f'<speed ratio="{SENTENCE_SLOW}"/>', '<speed ratio="1.0"/>'
+            text = f"{text[:start]}{opening}{text[start:end]}{closing}{text[end:]}"
+            shift = len(opening) + len(closing)
+            later = [(lo + shift, hi + shift) for lo, hi in protected if lo >= end]
+            protected = [(lo, hi) for lo, hi in protected if hi <= start] + [(start, end + shift)] + later
+        clips.append((name, pieces(text, protected), "sonic-3.6"))
+    return clips
+
+
 # --- Cartesia ----------------------------------------------------------------------------------------------------------
 
 
@@ -248,12 +281,16 @@ def write_wav(path, pcm):
 async def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--tag", default="v1")
+    parser.add_argument("--round", default="1", choices=["1", "id"], help="id: only the account-number variants")
     args = parser.parse_args()
     out = REPO / "runs" / "figures" / args.tag
     (out / "clips").mkdir(parents=True, exist_ok=True)
 
+    # Reruns keep the same LLM text, so only the rendering changes; the id round reuses round 1's replies.
     replies_file = out / "replies.json"
-    if replies_file.exists():  # reruns keep the same LLM text, so only the rendering changes
+    if args.round == "id" and not replies_file.exists():
+        shutil.copy(REPO / "runs" / "figures" / "v1" / "replies.json", replies_file)
+    if replies_file.exists():
         texts = json.loads(replies_file.read_text())
     else:
         texts = {
@@ -263,29 +300,35 @@ async def main():
         }
         replies_file.write_text(json.dumps(texts, ensure_ascii=False, indent=2))
 
+    if args.round == "id":
+        groups = {"en-account": account_clips(texts["en-digits"]["account"])}
+    else:
+        groups = {
+            f"{language}-{kind}": clips_for(texts[f"{language}-digits"][kind], texts[f"{language}-words"][kind], kind)
+            for language in CALLS
+            for kind in ("dues", "account")
+        }
+
     url = f"wss://api.cartesia.ai/tts/websocket?api_key={os.environ['CARTESIA_API_KEY']}&cartesia_version=2024-06-10"
     index, key = ["# Figures experiment\n"], {}
     async with websockets.connect(url) as ws:
-        for language in CALLS:
-            for kind in ("dues", "account"):
-                group = f"{language}-{kind}"
-                clips = clips_for(texts[f"{language}-digits"][kind], texts[f"{language}-words"][kind], kind)
-                index.append(f"\n## {group}\n")
-                order = list(range(1, len(clips) + 1))
-                random.Random(group).shuffle(order)
-                (out / "blind" / group).mkdir(parents=True, exist_ok=True)
-                for (name, sent, model), number in zip(clips, order):
-                    path = out / "clips" / f"{group}-{name}.wav"
-                    if path.exists():  # a rerun only pays for the clips it is missing
-                        with wave.open(str(path)) as f:
-                            pcm = f.readframes(f.getnframes())
-                    else:
-                        pcm = await synthesize(ws, sent, model, language)
-                        write_wav(path, pcm)
-                    shutil.copy(path, out / "blind" / group / f"{number:02d}.wav")
-                    key[f"{group}/{number:02d}"] = name
-                    index.append(f"- **{name}** ({model}, {len(pcm) / 2 / SAMPLE_RATE:.1f}s): `{' | '.join(sent)}`")
-                    print(f"{group:12} {name:26} {len(pcm) / 2 / SAMPLE_RATE:5.1f}s")
+        for group, clips in groups.items():
+            index.append(f"\n## {group}\n")
+            order = list(range(1, len(clips) + 1))
+            random.Random(group).shuffle(order)
+            (out / "blind" / group).mkdir(parents=True, exist_ok=True)
+            for (name, sent, model), number in zip(clips, order):
+                path = out / "clips" / f"{group}-{name}.wav"
+                if path.exists():  # a rerun only pays for the clips it is missing
+                    with wave.open(str(path)) as f:
+                        pcm = f.readframes(f.getnframes())
+                else:
+                    pcm = await synthesize(ws, sent, model, group.split("-")[0])
+                    write_wav(path, pcm)
+                shutil.copy(path, out / "blind" / group / f"{number:02d}.wav")
+                key[f"{group}/{number:02d}"] = name
+                index.append(f"- **{name}** ({model}, {len(pcm) / 2 / SAMPLE_RATE:.1f}s): `{' | '.join(sent)}`")
+                print(f"{group:12} {name:28} {len(pcm) / 2 / SAMPLE_RATE:5.1f}s")
     (out / "index.md").write_text("\n".join(index) + "\n")
     (out / "blind" / "key.json").write_text(json.dumps(key, indent=2))
     print(f"-> {out}")
