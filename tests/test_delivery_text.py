@@ -58,8 +58,8 @@ UNCHANGED = [
     ("url", "Track your order at https://example.com/orders/2026/abc123 anytime."),
 ]
 AMOUNT = "Your EMI of ₹1,24,500 is due on the 15th."
-BOOKING = "Your booking ID is BK7Q29X4, and the refund goes to the same card."
-ALL_REPLIES = [raw for _, raw, _ in LABELLED] + [raw for _, raw in UNCHANGED + MALFORMED] + [AMOUNT, BOOKING]
+ACCOUNT = "Your account number is BCC92047815, for net banking transfers."
+ALL_REPLIES = [raw for _, raw, _ in LABELLED] + [raw for _, raw in UNCHANGED + MALFORMED] + [AMOUNT, ACCOUNT]
 OTHER_VOICES = sorted(p for p in SUPPORTED_SYNTHESIZER_MODELS if p != "cartesia")
 TAG = re.compile(r'<speed ratio="[\d.]+"/>|<break time="\d+ms"/>|<volume ratio="[\d.]+"/>')
 
@@ -125,9 +125,8 @@ def test_pause_amount_and_id_reach_the_voice():
     amount = strip_tags("".join(sent_to_voice([AMOUNT])))
     assert "one lakh twenty-four thousand five hundred" in amount and "1,24,500" not in amount
 
-    booking = "".join(sent_to_voice([BOOKING]))
-    spoken_id = booking[booking.index("BK") : booking.index("4,") + 1]
-    assert no_space(strip_tags(spoken_id)) == "BK7Q29X4" and "<break" in spoken_id
+    # In short groups separated by commas: by ear these beat <break> tags, and pace was left alone.
+    assert "B C C, 9 2 0, 4 7 8, 1 5" in strip_tags("".join(sent_to_voice([ACCOUNT])))
 
 
 @pytest.mark.parametrize("case, raw", UNCHANGED, ids=[c for c, _ in UNCHANGED])
