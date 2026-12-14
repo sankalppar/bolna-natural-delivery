@@ -214,7 +214,7 @@ Your reply is spoken aloud. You may start it with one label for how it should so
 [slow] the caller did not understand. Say it more simply instead of repeating it word for word; if they still cannot follow after a few tries, check whether they can hear you.
 [pleased] good news, from either side.
 Most replies need no label; when in doubt, leave it out. You may also write [pause] where a person would let something land, such as after bad news or before an important amount.
-Label the script's own lines too when the moment calls for it. [calm] is for annoyance or bad news, not for being polite.
+Label the script's own lines too: a caller in difficulty gets [empathetic] at the start even when you reply with the script's line, and a [pause] inside the reply does not replace it. [calm] is for annoyance or bad news, not for being polite.
 Write labels exactly as above, in square brackets, and use square brackets for nothing else. They are never spoken.
 Examples:
 Caller: "दो महीने से salary नहीं मिली" -> [empathetic] मैं समझता हूँ, ऐसा हो सकता है. [pause] क्या आप बता सकते हैं कि आप कब तक repayment कर पाएँगे?
