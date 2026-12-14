@@ -112,6 +112,67 @@ def strip_tags(text):
     return TAG.sub("", text)
 
 
+_ONES = (
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen "
+    "eighteen nineteen"
+).split()
+_TENS = "_ _ twenty thirty forty fifty sixty seventy eighty ninety".split()
+# ₹1,24,500 / Rs. 8,500 / INR 99.50: the rupees, then any paise.
+AMOUNT = re.compile(r"(?:₹|\bRs\.?|\bINR)\s?(\d{1,3}(?:,\d{2,3})+|\d+)(?:\.(\d{1,2}))?")
+# A reference read character by character: letters and digits mixed (BCC92047815), or a long run of digits.
+REFERENCE = re.compile(r"\b(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{6,}\b|\b\d{8,}\b")
+
+
+@dataclass(frozen=True)
+class Figure:
+    """A figure in reply text and what the voice should say for it, in groups (an amount is one group)."""
+
+    start: int
+    end: int
+    groups: tuple
+
+
+def _below_hundred(n):
+    return _ONES[n] if n < 20 else _TENS[n // 10] + (f"-{_ONES[n % 10]}" if n % 10 else "")
+
+
+def indian_words(n):
+    """A whole number in words, grouped the Indian way: 124500 -> "one lakh twenty-four thousand five hundred"."""
+    if n < 100:
+        return _below_hundred(n)
+    parts = []
+    for size, name in ((10**7, "crore"), (10**5, "lakh"), (1000, "thousand"), (100, "hundred")):
+        if n >= size:
+            parts.append(f"{indian_words(n // size)} {name}")
+            n %= size
+    if n:
+        parts.append(_below_hundred(n))
+    return " ".join(parts)
+
+
+def _reference_groups(reference):
+    """Short groups of three characters, a lone last character joining the group before it."""
+    groups = [reference[i : i + 3] for i in range(0, len(reference), 3)]
+    if len(groups) > 1 and len(groups[-1]) == 1:
+        groups[-2:] = [groups[-2] + groups[-1]]
+    return tuple(" ".join(group) for group in groups)
+
+
+def figures(text):
+    """Amounts and references in the text, in order."""
+    found = []
+    for match in AMOUNT.finditer(text):
+        rupees = int(match.group(1).replace(",", ""))
+        spoken = f"{indian_words(rupees)} {'rupee' if rupees == 1 else 'rupees'}"
+        if match.group(2):
+            spoken += f" and {indian_words(int(match.group(2).ljust(2, '0')))} paise"
+        found.append(Figure(match.start(), match.end(), (spoken,)))
+    for match in REFERENCE.finditer(text):
+        if not any(f.start <= match.start() < f.end for f in found):
+            found.append(Figure(match.start(), match.end(), _reference_groups(match.group())))
+    return sorted(found, key=lambda f: f.start)
+
+
 def with_delivery_labels(messages):
     """The LLM request's messages: an assistant turn's hidden style is put back as its opening label."""
     return messages
