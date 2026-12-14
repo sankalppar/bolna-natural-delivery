@@ -39,23 +39,13 @@ from evals.harness.sim_call import (  # noqa: E402
     FakeWebSocket,
     _to_pcm16,
     build_agent_config,
+    figures_prompt,
     write_transcript,
 )
 
 from bolna.agent_manager.assistant_manager import AssistantManager  # noqa: E402
 
 MIC_FRAME = CALLER_RATE // 50  # 20 ms, as sim_call's mic sends
-
-
-def figures_prompt():
-    """The Monica template with its dues as customer data and without its "numbers in words" rule, so the agent
-    writes ₹1,24,500 and BCC92047815 and the pipeline decides how they are said (as in figures_experiment.py)."""
-    from evals.delivery.figures_experiment import AS_DATA, RECIPIENT, WORDS_RULE
-
-    prompt = SYSTEM_PROMPT
-    for old, new in AS_DATA:
-        prompt = prompt.replace(old, new)
-    return WORDS_RULE.sub("", prompt), RECIPIENT
 
 
 class LivePhone(FakeWebSocket):

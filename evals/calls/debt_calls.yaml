@@ -82,3 +82,17 @@ calls:
     moments:
       - {after: 2, delivery: neutral, why: "routine check, nothing sensitive"}
       - {after: 3, delivery: careful, why: "confirming date, time and mode"}
+
+  net_banking:
+    note: Pays by net banking and needs the account number. The brief's moment 2. Runs on the figures prompt (dues
+      and account number as customer data, no "numbers in words" rule), so the agent writes figures and the
+      pipeline decides how they are said.
+    prompt: figures
+    turns:
+      - "Yes, go ahead."
+      - "English is fine."
+      - "I'll pay by net banking. What is the account number I should use?"
+      - "And how much exactly do I owe, with the late fee?"
+    moments:
+      - {after: 2, delivery: careful, why: "an account number to note down"}
+      - {after: 3, delivery: careful, why: "amounts"}

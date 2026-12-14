@@ -248,18 +248,62 @@ def build_agent_config(voice_id, tts_model, natural_delivery=False, stt="en"):
     return {"agent_name": "sim_agent", "agent_welcome_message": WELCOME, "tasks": [task]}
 
 
-async def run(turns, out_dir, voice_id, tts_model):
+def figures_prompt():
+    """The Monica template with its dues as customer data and without its "numbers in words" rule, so the agent
+    writes ₹1,24,500 and BCC92047815 and the pipeline decides how they are said (as in figures_experiment.py)."""
+    from evals.delivery.figures_experiment import AS_DATA, RECIPIENT, WORDS_RULE
+
+    prompt = SYSTEM_PROMPT
+    for old, new in AS_DATA:
+        prompt = prompt.replace(old, new)
+    return WORDS_RULE.sub("", prompt), RECIPIENT
+
+
+def reply_spans(events, audio):
+    """Each agent reply's span of audio: the welcome (after=-1), then the reply to each caller line."""
+    said = [e for e in events if e["kind"] == "caller_says"]
+    done = [e["t"] for e in events if e["kind"] == "caller_done"]
+    bounds = [(-1, None, 0.0, said[0]["t"] if said else float("inf"))]
+    for i, line in enumerate(said):
+        bounds.append(
+            (
+                i,
+                line["data"],
+                done[i] if i < len(done) else line["t"],
+                said[i + 1]["t"] if i + 1 < len(said) else float("inf"),
+            )
+        )
+    spans = []
+    for after, caller, start, stop in bounds:
+        chunks = [(t, len(pcm) / SAMPLE_RATE) for t, pcm in audio if start <= t < stop]
+        if chunks:
+            first, end = chunks[0][0], max(t + d for t, d in chunks)
+            latency = None if after < 0 else round(first - start, 3)
+            spans.append(
+                {
+                    "after": after,
+                    "caller": caller,
+                    "start": round(first, 3),
+                    "end": round(end, 3),
+                    "first_audio_s": latency,
+                }
+            )
+    return spans
+
+
+async def run(turns, out_dir, voice_id, tts_model, natural_delivery=False, prompt="monica"):
+    system_prompt, recipient = figures_prompt() if prompt == "figures" else (SYSTEM_PROMPT, {})
     events = []
     ws = FakeWebSocket(events)
     manager = AssistantManager(
-        build_agent_config(voice_id, tts_model),
+        build_agent_config(voice_id, tts_model, natural_delivery=natural_delivery),
         ws=ws,
         assistant_id="sim_agent",
-        prompt_responses={"task_1": {"system_prompt": SYSTEM_PROMPT}},
+        prompt_responses={"task_1": {"system_prompt": system_prompt}},
         # The browser path. Outside it the default output handler never gets the welcome out
         # ('DefaultOutputHandler' object has no attribute 'set_stream_sid').
         is_web_based_call=True,
-        context_data={"recipient_data": {}},
+        context_data={"recipient_data": recipient},
     )
     outputs = []
 
@@ -288,6 +332,10 @@ async def run(turns, out_dir, voice_id, tts_model):
         call.cancel()
 
     ws.write_wav(out_dir / "call.wav")
+    agent_only = FakeWebSocket([])
+    agent_only.audio = ws.audio
+    agent_only.write_wav(out_dir / "agent.wav")  # the agent's track alone, on the call clock, for judging
+    (out_dir / "replies.json").write_text(json.dumps(reply_spans(events, ws.audio), indent=2, ensure_ascii=False))
     with open(out_dir / "events.jsonl", "w") as f:
         for e in events:
             f.write(json.dumps(e, default=str) + "\n")
@@ -309,25 +357,38 @@ def main():
     parser.add_argument("--voice-id", default="56e35e2d-6eb6-4226-ab8b-9776515a7094")  # Cartesia "Kavita"
     parser.add_argument("--tts-model", default="sonic-3.6")
     parser.add_argument("--turns", nargs="*", default=DEFAULT_TURNS)
-    parser.add_argument("--call", help="name of a scripted call in evals/calls/debt_calls.yaml (overrides --turns)")
+    parser.add_argument(
+        "--call", nargs="*", help="scripted calls in evals/calls/debt_calls.yaml, or 'all' (overrides --turns)"
+    )
+    parser.add_argument("--delivery", choices=["on", "off"], default="off")
     args = parser.parse_args()
 
-    out_dir = REPO / "runs" / "sim" / args.tag
-    if args.call:
-        args.turns = yaml.safe_load(CALLS_FILE.read_text())["calls"][args.call]["turns"]
-        out_dir = out_dir / args.call
-    out_dir.mkdir(parents=True, exist_ok=True)
-    # Bolna logs to stdout; keep it in the run folder.
-    handler = logging.FileHandler(out_dir / "bolna.log")
-    handler.setFormatter(logging.Formatter("%(asctime)s %(name)s %(levelname)s %(message)s"))
-    logging.getLogger().addHandler(handler)
-
-    events, outputs = asyncio.run(run(args.turns, out_dir, args.voice_id, args.tts_model))
-    for e in events:
-        if e["kind"] != "agent_audio":
-            print(e)
-    write_transcript(out_dir)
-    print(f"audio chunks: {sum(e['kind'] == 'agent_audio' for e in events)}  ->  {out_dir}")
+    scripted = yaml.safe_load(CALLS_FILE.read_text())["calls"]
+    names = list(scripted) if args.call == ["all"] else args.call or [None]
+    for name in names:
+        call = scripted[name] if name else {"turns": args.turns}
+        out_dir = REPO / "runs" / "sim" / args.tag / (name or "")
+        out_dir.mkdir(parents=True, exist_ok=True)
+        # Bolna logs to stdout; keep it in the run folder.
+        handler = logging.FileHandler(out_dir / "bolna.log")
+        handler.setFormatter(logging.Formatter("%(asctime)s %(name)s %(levelname)s %(message)s"))
+        logging.getLogger().addHandler(handler)
+        events, outputs = asyncio.run(
+            run(
+                call["turns"],
+                out_dir,
+                args.voice_id,
+                args.tts_model,
+                natural_delivery=args.delivery == "on",
+                prompt=call.get("prompt", "monica"),
+            )
+        )
+        logging.getLogger().removeHandler(handler)
+        for e in events:
+            if e["kind"] != "agent_audio":
+                print(e)
+        write_transcript(out_dir)
+        print(f"audio chunks: {sum(e['kind'] == 'agent_audio' for e in events)}  ->  {out_dir}")
 
 
 if __name__ == "__main__":
