@@ -56,15 +56,20 @@ SAMPLE_RATE = 24000  # WEBCALL_TTS_SAMPLE_RATE: the default output handler sends
 SETTLE_S = 1.5  # silence after the last audio finishes before the next caller turn
 TURN_TIMEOUT_S = 25
 
-SYSTEM_PROMPT = """You are Riya, a voice agent for Sunrise Finance calling a customer about their loan EMI.
-The customer is Rahul. His EMI of Rs 8,500 is due on the 15th. Payment options: UPI link by SMS, or net banking.
-Keep replies short and spoken: one to three sentences, no lists, no markdown."""
+# Bolna's own "Reminders agent" template (credit-card collections, platform import), unmodified.
+SYSTEM_PROMPT = (Path(__file__).resolve().parents[1] / "agents" / "collections_monica.md").read_text()
 
-WELCOME = "Hello, this is Riya from Sunrise Finance. Am I speaking with Rahul?"
+# Section 2, Question 1 of that prompt.
+WELCOME = (
+    "Hello, I'm Monica, calling from Bolna Credit Card Services. I'm reaching out regarding your "
+    "Bolna Credit Card account. Would this be a good time to talk?"
+)
 
+# Agrees to talk, picks English, then the hardship line (the brief's moment 1).
 DEFAULT_TURNS = [
-    "Haan, Rahul speaking.",
-    "I lost my job last month. I can't pay this week.",
+    "Yes, tell me.",
+    "English is fine.",
+    "Actually I lost my job last month. I can't pay this week.",
 ]
 
 
