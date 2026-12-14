@@ -12,11 +12,12 @@
 The voice may be sent more than the words (tags, pauses) or other forms of them ("₹1,24,500" as "one lakh
 twenty-four thousand five hundred"), but history, transcripts and marks only ever hold the clean LLM text.
 
-The LLM writes provider-independent labels: a style label opening the reply ("[empathetic]", "[calm]",
-"[brisk]", "[slow]", "[pleased]", "[neutral]"), which may also switch style mid-reply, and "[pause]" between phrases. Only these exact labels are
-read; anything else is the LLM's text and goes out as written. A possible label is held at most MAX_LABEL_CHARS,
-so a broken one can never stall the reply. Labels never reach a voice, a transcript or the history; the history keeps the style in a hidden key and with_delivery_labels() puts it back only in
-the next LLM request, so the model keeps seeing how it labelled its earlier replies.
+The LLM writes provider-independent labels: a style label opening the reply ("[empathetic]", "[calm]", "[brisk]",
+"[slow]", "[pleased]", "[neutral]"), which may also switch style mid-reply, and "[pause]" between phrases. Only these
+exact labels are read; anything else is the LLM's text and goes out as written. A possible label is held at most
+MAX_LABEL_CHARS, so a broken one can never stall the reply. Labels never reach a voice, a transcript or the history;
+the history keeps the style in a hidden key and with_delivery_labels() puts it back only in the next LLM request, so
+the model keeps seeing how it labelled its earlier replies.
 
 STUB: interface only. Nothing is extracted or shaped; text passes through unchanged.
 """

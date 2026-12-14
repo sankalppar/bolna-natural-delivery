@@ -23,9 +23,8 @@ import time
 import wave
 from pathlib import Path
 
-import yaml
-
 import numpy as np
+import yaml
 from dotenv import load_dotenv
 
 REPO = Path(__file__).resolve().parents[2]
