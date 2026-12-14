@@ -22,6 +22,7 @@ import sys
 import time
 import wave
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 import yaml
@@ -42,6 +43,7 @@ from starlette.websockets import WebSocketDisconnect  # noqa: E402
 from evals.harness.caller_voice import CALLER_RATE, caller_pcm  # noqa: E402
 
 from bolna.agent_manager.assistant_manager import AssistantManager  # noqa: E402
+from bolna.synthesizer.cartesia_synthesizer import CartesiaSynthesizer  # noqa: E402
 from bolna.models import (  # noqa: E402
     CartesiaConfig,
     LlmAgent,
@@ -276,6 +278,7 @@ def reply_spans(events, audio):
     spans = []
     for after, caller, start, stop in bounds:
         chunks = [(t, len(pcm) / SAMPLE_RATE) for t, pcm in audio if start <= t < stop]
+        voice = "".join(e["text"] for e in events if e["kind"] == "voice_sent" and start <= e["t"] < stop)
         if chunks:
             first, end = chunks[0][0], max(t + d for t, d in chunks)
             latency = None if after < 0 else round(first - start, 3)
@@ -286,6 +289,7 @@ def reply_spans(events, audio):
                     "start": round(first, 3),
                     "end": round(end, 3),
                     "first_audio_s": latency,
+                    "voice": voice,
                 }
             )
     return spans
@@ -312,6 +316,16 @@ async def run(turns, out_dir, voice_id, tts_model, natural_delivery=False, promp
             outputs.append(task_output)
             break  # only the conversation task
 
+    send = CartesiaSynthesizer.sender
+
+    async def recorded_send(synth, text, sequence_id, end_of_llm_stream=False):
+        """What the voice was asked to say, tags included, for judging how well it followed them."""
+        if text:
+            ws.log("voice_sent", sequence_id=sequence_id, text=text)
+        return await send(synth, text, sequence_id, end_of_llm_stream)
+
+    patch = mock.patch.object(CartesiaSynthesizer, "sender", recorded_send)
+    patch.start()
     call = asyncio.create_task(consume())
     ws.incoming.put_nowait({"type": "init", "meta_data": {"context_data": {}}})  # web client hello: plays welcome
     mic = asyncio.create_task(ws.mic_loop())
@@ -330,6 +344,7 @@ async def run(turns, out_dir, voice_id, tts_model, natural_delivery=False, promp
     except asyncio.TimeoutError:
         ws.log("call_end_timeout")
         call.cancel()
+    patch.stop()
 
     ws.write_wav(out_dir / "call.wav")
     agent_only = FakeWebSocket([])
