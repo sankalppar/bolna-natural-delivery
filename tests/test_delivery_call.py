@@ -5,6 +5,7 @@ The rule behind every test: the voice may be sent more than the words (tags, pau
 """
 
 import copy
+import re
 import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -16,7 +17,15 @@ from bolna.enums import ChatRole
 from bolna.helpers import tts_clips
 from bolna.helpers import tts_response_cache as cache_module
 from bolna.helpers.conversation_history import ConversationHistory
-from bolna.helpers.delivery import Spoken, strip_tags, with_delivery_labels
+from bolna.helpers.delivery import (
+    CARTESIA_SPEED_RANGE,
+    DeliveryShaper,
+    Spoken,
+    in_a_row,
+    render,
+    strip_tags,
+    with_delivery_labels,
+)
 from bolna.helpers.mark_event_meta_data import MarkEventMetaData
 from bolna.helpers.tts_response_cache import TtsResponseCache, encode_clip
 from bolna.helpers.utils import format_messages
@@ -396,3 +405,38 @@ async def test_9_one_replys_delivery_never_carries_into_the_next():
     calls = [c.args[0] for c in voice.sender.await_args_list]
     assert calls[0].strip() == "One moment please."
     assert "<break" in "".join(calls[1:])
+
+
+# --- 10. a caller who keeps not understanding -------------------------------------------------------------------------
+
+
+def test_10_each_slow_reply_in_a_row_is_a_step_slower_down_to_a_floor_and_then_resets():
+    """The caller says "what?" again and again. The LLM labels each reply [slow] and rephrases; the pipeline makes
+    each one a step slower, reading the streak from history. Fails when, for example:
+    - every [slow] reply has the same pace, so the third "what?" gets exactly what the first did;
+    - the pace keeps dropping until the voice drags or garbles (or goes below what Cartesia accepts);
+    - once the caller understands, the next [slow] reply starts from where the old streak left off;
+    - the streak is counted from the transcript or a counter on the TaskManager instead of history, so it
+      disagrees with what the caller actually heard."""
+    reply = "Your EMI is eight thousand five hundred rupees, due on the fifteenth."
+    history = ConversationHistory([{"role": ChatRole.SYSTEM, "content": "sys"}])
+    history.append_assistant("Hello, I'm Monica from Bolna Credit Card Services.", turn_id=1, delivery="neutral")
+
+    def answer(caller, style, turn_id):
+        history.append_user(caller)
+        shaper = DeliveryShaper(style=style, repeat=in_a_row(history.get_copy(), style))
+        plan = shaper.feed(reply) + shaper.flush()
+        history.append_assistant(reply, turn_id=turn_id, delivery=style)
+        return plan
+
+    speeds = [answer("what?", "slow", turn)[0].speed for turn in range(2, 8)]
+    assert speeds[0] < 1.0
+    assert speeds[0] > speeds[1] > speeds[2]  # slower each time
+    assert all(a >= b for a, b in zip(speeds, speeds[1:]))
+    assert speeds[-1] == speeds[-2]  # a floor, not an endless slide
+    slowest = render([Spoken(reply, speed=speeds[-1])], "cartesia", base_speed=0.8)  # an agent already set slow
+    ratios = [float(r) for r in re.findall(r'<speed ratio="([\d.]+)"/>', slowest)]
+    assert ratios and min(ratios) >= CARTESIA_SPEED_RANGE[0]
+
+    assert all(s.speed == 1.0 for s in answer("okay, got it", "neutral", 8))  # understood: today's pace
+    assert answer("sorry, what?", "slow", 9)[0].speed == speeds[0]  # a new streak starts from the first step

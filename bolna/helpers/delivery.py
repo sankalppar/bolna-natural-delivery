@@ -75,16 +75,25 @@ def clean_reply(text):
 
 
 class DeliveryShaper:
-    """Per reply: turns clean text and its cues into a delivery plan."""
+    """Per reply: turns clean text and its cues into a delivery plan. `repeat` is how many replies in a row before
+    this one had the same style (from in_a_row()), so a caller who keeps saying "what?" is spoken to a step slower
+    each time, down to a floor."""
 
-    def __init__(self, style="neutral"):
+    def __init__(self, style="neutral", repeat=0):
         self.style = style
+        self.repeat = repeat
 
     def feed(self, text, pauses=(), restyle=()):
         return [Spoken(text)] if text else []
 
     def flush(self):
         return []
+
+
+def in_a_row(messages, style):
+    """How many of the latest assistant turns, counting back, had this hidden style. A reply nobody heard was
+    removed from history, so it doesn't count."""
+    return 0
 
 
 def supports_delivery(provider):
