@@ -13,7 +13,7 @@ The voice may be sent more than the words (tags, pauses) or other forms of them 
 twenty-four thousand five hundred"), but history, transcripts and marks only ever hold the clean LLM text.
 
 The LLM writes provider-independent labels: a style label opening the reply ("[empathetic]", "[calm]",
-"[neutral]"), which may also switch style mid-reply, and "[pause]" between phrases. Only these exact labels are
+"[brisk]", "[slow]", "[pleased]", "[neutral]"), which may also switch style mid-reply, and "[pause]" between phrases. Only these exact labels are
 read; anything else is the LLM's text and goes out as written. A possible label is held at most MAX_LABEL_CHARS,
 so a broken one can never stall the reply. Labels never reach a voice, a transcript or the history; the history keeps the style in a hidden key and with_delivery_labels() puts it back only in
 the next LLM request, so the model keeps seeing how it labelled its earlier replies.
@@ -24,7 +24,7 @@ STUB: interface only. Nothing is extracted or shaped; text passes through unchan
 import re
 from dataclasses import dataclass
 
-STYLES = ("neutral", "empathetic", "calm")
+STYLES = ("neutral", "empathetic", "calm", "brisk", "slow", "pleased")
 
 # A label is short; an opening bracket that has not closed within this many characters is ordinary text.
 MAX_LABEL_CHARS = 24

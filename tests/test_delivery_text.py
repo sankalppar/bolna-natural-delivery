@@ -20,8 +20,8 @@ from bolna.helpers.delivery import (
 )
 from bolna.providers import SUPPORTED_SYNTHESIZER_MODELS
 
-# Only these exact labels are interpreted: [empathetic], [calm], [neutral] (opening the reply or switching style
-# mid-reply) and [pause]. Anything else in brackets is the LLM's text and goes out as written, as it does today.
+# Only these exact labels are interpreted: a style (bolna.helpers.delivery.STYLES), opening the reply or switching
+# style mid-reply, and [pause]. Anything else in brackets is the LLM's text and goes out as written, as it does today.
 # (case, what the LLM wrote, the clean reply that history keeps)
 LABELLED = [
     (
