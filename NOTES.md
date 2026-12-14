@@ -2,6 +2,26 @@
 
 ## Findings
 
+### Moment 1: hardship (evals/delivery/hardship_experiment.py, runs v1 and v2)
+
+Each clip was the caller's line ("Actually I lost my job last month. I can't pay this week." and a Hinglish
+equivalent), a 0.6 s gap, then the reply on sonic-3.6, listened to blind:
+
+- **The empathetic wording read faster than today's reply:** 4.42 words/s against 3.67 (Deepgram word timings).
+  Short, warm sentences come out quick, which works against the moment.
+- **A slightly slower pace for the whole reply (0.93) was preferred:** 3.99 words/s. Because the whole reply is
+  slower, there is no sudden change mid-sentence, unlike slowing only a figure. On Cartesia this is the speed setting
+  Bolna already sends with each message, so it needs no speed tag.
+- **A pause after the acknowledgement helps if it's short:** 200 ms (measured 0.24 s) was preferred over none and
+  over 400 ms (0.40 s), though all three were close. In a call the pause should vary a little, so it doesn't sound
+  mechanical. The variation is derived from the reply text rather than random, so the reply cache, keyed on what the
+  voice is sent, still matches.
+- **Hindi wording matters more than delivery.** A literal translation of "I'm really sorry to hear that" ("मुझे ये
+  सुनकर सच में बहुत दुख हुआ") sounded too personal; "मैं आपकी परेशानी समझ सकती हूँ" sounded right, at the same
+  pace and pause. In a call the LLM writes these words, following the template's own Hinglish lines.
+- The differences between the empathetic versions were small. Most of the change from today comes from the words;
+  the delivery adds a calmer pace and a short beat after the acknowledgement.
+
 ### Moment 2: amounts and account numbers (evals/delivery/figures_experiment.py, run v1)
 
 The collections template with its dues coming in as data in digits (₹1,24,500, late fee ₹750, account BCC92047815),
