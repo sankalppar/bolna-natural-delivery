@@ -215,7 +215,7 @@ def llm_settings():
     return {"provider": "openai", "model": name} if provider == "openai" else {"provider": provider, "model": model}
 
 
-def build_agent_config(voice_id, tts_model):
+def build_agent_config(voice_id, tts_model, natural_delivery=False):
     # Built directly: Assistant.add_task never puts a given transcriber into tools_config.
     tools = ToolsConfig(
         input={"format": "wav", "provider": "default"},
@@ -229,7 +229,9 @@ def build_agent_config(voice_id, tts_model):
         transcriber=Transcriber(provider="deepgram", model="nova-2", stream=True, language="en"),
         synthesizer=Synthesizer(
             provider="cartesia",
-            provider_config=CartesiaConfig(voice="Kavita", voice_id=voice_id, model=tts_model, language="en"),
+            provider_config=CartesiaConfig(
+                voice="Kavita", voice_id=voice_id, model=tts_model, language="en", natural_delivery=natural_delivery
+            ),
             stream=True,
             audio_format="pcm",
             caching=False,
