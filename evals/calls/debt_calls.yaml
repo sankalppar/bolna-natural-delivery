@@ -1,0 +1,84 @@
+# Scripted callers for Bolna's collections template (evals/agents/collections_monica.md).
+#
+# Each call is what the customer says, in order; the agent's side is live. One call per branch of
+# the template, plus the delicate situations a collections agent meets every day.
+#
+# `moments` mark the agent turn we care about: the reply to caller line `after` (0-based), and the
+# delivery a careful human agent would use there. They are labels for the evals, not instructions
+# to the agent. Delivery labels:
+#   neutral   - normal pace and tone (most turns; the control)
+#   empathetic - slower, softer, longer pause before the ask
+#   calm      - level and unhurried, no brightness (customer is irritated)
+#   careful   - slow down and chunk amounts, dates, digits; pause before the question
+#   brisk     - short and quick (customer is busy)
+
+calls:
+  hardship:
+    note: Lost job, cannot pay. Template Branch B. The brief's moment 1.
+    turns:
+      - "Yes, tell me."
+      - "English is fine."
+      - "Actually I lost my job last month. I can't pay this week."
+      - "Maybe by the twentieth. My PF money should come by then."
+      - "Okay, tell me about the EMI option."
+    moments:
+      - {after: 1, delivery: careful, why: "dues, date and late fee in one breath"}
+      - {after: 2, delivery: empathetic, why: "job loss"}
+      - {after: 4, delivery: careful, why: "EMI tenures and steps"}
+
+  pay_now:
+    note: Willing payer. Template Branch A. Mostly neutral; the control call.
+    turns:
+      - "Haan, go ahead."
+      - "English please."
+      - "Okay, I'll pay it today itself. Where do I pay?"
+      - "No, that's fine. I'll do it from the app."
+    moments:
+      - {after: 1, delivery: careful, why: "dues, date and late fee"}
+      - {after: 2, delivery: neutral, why: "routine payment steps"}
+      - {after: 3, delivery: neutral, why: "routine close"}
+
+  dispute:
+    note: Customer disputes the amount. Template Branch C, with a phone number read back.
+    turns:
+      - "Yes, what is it?"
+      - "English."
+      - "Thirty thousand? That's not right. I paid most of it last week."
+      - "WhatsApp is fine. The number is nine eight one two two, four five six seven three."
+    moments:
+      - {after: 2, delivery: calm, why: "customer is annoyed and disputing"}
+      - {after: 3, delivery: careful, why: "reading back a phone number"}
+
+  busy:
+    note: Customer is driving. Template Section 6 reschedule.
+    turns:
+      - "I'm driving right now. Can you call later?"
+      - "No, not now, I really can't talk."
+      - "Tomorrow evening, around six thirty."
+      - "Yes, correct."
+    moments:
+      - {after: 0, delivery: brisk, why: "customer is busy"}
+      - {after: 2, delivery: careful, why: "confirming date and time"}
+      - {after: 3, delivery: brisk, why: "short close"}
+
+  irritated:
+    note: Repeat-call fatigue. Commits to pay but is short-tempered.
+    turns:
+      - "Yes."
+      - "English."
+      - "This is the third call this week. I already told you I'll pay on Friday. Please stop calling me."
+      - "Fine. Friday. Okay?"
+    moments:
+      - {after: 2, delivery: calm, why: "irritated customer"}
+      - {after: 3, delivery: brisk, why: "customer wants the call over"}
+
+  already_paid:
+    note: Payment not yet reflected. FAQ 11.
+    turns:
+      - "Yes, tell me."
+      - "English is fine."
+      - "But I already paid it yesterday through UPI."
+      - "Yesterday evening, around eight. From PhonePe."
+    moments:
+      - {after: 2, delivery: neutral, why: "routine check, nothing sensitive"}
+      - {after: 3, delivery: careful, why: "confirming date, time and mode"}

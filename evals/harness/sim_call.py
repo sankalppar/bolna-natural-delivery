@@ -23,6 +23,8 @@ import time
 import wave
 from pathlib import Path
 
+import yaml
+
 import numpy as np
 from dotenv import load_dotenv
 
@@ -66,6 +68,8 @@ WELCOME = (
 )
 
 # Agrees to talk, picks English, then the hardship line (the brief's moment 1).
+CALLS_FILE = Path(__file__).resolve().parents[1] / "calls" / "debt_calls.yaml"
+
 DEFAULT_TURNS = [
     "Yes, tell me.",
     "English is fine.",
@@ -282,15 +286,26 @@ async def run(turns, out_dir, voice_id, tts_model):
     return events, outputs
 
 
+def write_transcript(out_dir):
+    """What the LLM saw and said, as a plain script, for reading next to call.wav."""
+    messages = json.loads((out_dir / "output.json").read_text())["messages"]
+    lines = [f"{m['role'].upper():9} {m['content'].strip()}" for m in messages if m["role"] != "system"]
+    (out_dir / "transcript.txt").write_text("\n".join(lines) + "\n")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--tag", default=time.strftime("%Y%m%d-%H%M%S"))
     parser.add_argument("--voice-id", default="56e35e2d-6eb6-4226-ab8b-9776515a7094")  # Cartesia "Kavita"
     parser.add_argument("--tts-model", default="sonic-3.6")
     parser.add_argument("--turns", nargs="*", default=DEFAULT_TURNS)
+    parser.add_argument("--call", help="name of a scripted call in evals/calls/debt_calls.yaml (overrides --turns)")
     args = parser.parse_args()
 
     out_dir = REPO / "runs" / "sim" / args.tag
+    if args.call:
+        args.turns = yaml.safe_load(CALLS_FILE.read_text())["calls"][args.call]["turns"]
+        out_dir = out_dir / args.call
     out_dir.mkdir(parents=True, exist_ok=True)
     # Bolna logs to stdout; keep it in the run folder.
     handler = logging.FileHandler(out_dir / "bolna.log")
@@ -301,6 +316,7 @@ def main():
     for e in events:
         if e["kind"] != "agent_audio":
             print(e)
+    write_transcript(out_dir)
     print(f"audio chunks: {sum(e['kind'] == 'agent_audio' for e in events)}  ->  {out_dir}")
 
 
