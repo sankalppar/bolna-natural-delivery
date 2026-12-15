@@ -8,7 +8,8 @@ Bolna's agents say every reply the same way. Two moments where that sounds wrong
    pause where the LLM writes `[pause]`.
 2. **Figures.** "₹1,24,500" is read "rupees one, twenty-four thousand five hundred" (the lakh is lost) and an account
    number is rattled off. Now amounts reach the voice in Indian-system words ("one lakh twenty-four thousand five
-   hundred rupees") and a reference gets a 400 ms pause, then short groups ("B C C. 9 2 0. 4 7 8. 1 5.").
+   hundred rupees") and a reference gets a 400 ms pause, then short groups read slower ("B C C. 9 2 0. 4 7 8. 1 5."
+   at 0.85).
 
 The LLM judges *what kind of moment* it is (labels); the pipeline decides *how that sounds* (speeds, volumes, pauses,
 how a figure is said). Labels for the other moments ride on the same path: `[calm]` (annoyed caller or bad news),
@@ -70,14 +71,15 @@ wait, my other phone is ringing."
 | | |
 |---|---|
 | **LLM wrote** | `[empathetic] I understand, these things can happen. [pause] May I know by when you expect to be able to make the repayment so I can update your account accordingly?` |
-| **Voice sent** | `<speed ratio="0.93"/><volume ratio="0.7"/>I understand, these things can happen. <break time="160ms"/>May I know by when you expect to be able to make the repayment so I can update your account accordingly?` |
-| **History kept** (as the next LLM request sees it) | `[empathetic] I understand, these things can happen. May I know by when you expect to be able to make` |
-| **Transcript shows** | `I understand, these things can happen. May I know by when you expect to be able to make` |
+| **Voice sent** | `<speed ratio="0.93"/><volume ratio="0.7"/>I understand, these things can happen. <break time="260ms"/>May I know by when you expect to be able to make the repayment so I can update your account accordingly?` |
+| **History kept** (as the next LLM request sees it) | `[empathetic] I understand, these things can happen. May I know by when you expect to be able to` |
+| **Transcript shows** | `I understand, these things can happen. May I know by when you expect to be able to` |
 
 The labels never reach the voice or the transcript; the style comes back only as a label in the next LLM request.
 History is trimmed at the barge-in Bolna detects (it stops the agent once it has transcribed a few words, about
 1.5 s after the caller started), so it keeps the words the agent said over the caller. With delivery off, today's
-character-proportion estimate trimmed the same reply to "...to be able to make the".
+character-proportion estimate trimmed the same reply to "...to be able to make the" (a separate run, so the
+detection lands at a slightly different point).
 
 ## Audio
 
@@ -113,8 +115,11 @@ Three layers, so a bad-sounding reply can be traced to the LLM, the voice, or th
 
 Results of the simulated calls (runs before-v2/after-v2, before-v4/after-v4 and final):
 
-- Hardship: `[empathetic]` with a pause; the 160 ms break heard as 480 ms of silence where a sentence end is ~300 ms.
-- Figures: "lakh" heard only with delivery on; the account number heard in order in both, after a pause with it on.
+- Hardship: `[empathetic]` with a pause; the same words with delivery off have 290 ms of silence after "these things
+  can happen.", with it on 700 ms (final2; a 160 ms break in an earlier run added only ~150 ms and was hard to hear,
+  so pauses are now 250-350 ms).
+- Figures: "lakh" heard only with delivery on; the account number heard in order in both. With it on: a pause, then
+  the groups slower, with 230-380 ms between them; the number takes 4.9 s, against 4.2 s at normal pace.
 - Irritated caller: `[calm]`, measured 0.95x as asked.
 - Repeated "what?" (`confused`): replies got simpler each time, but the LLM missed `[slow]` on the first "what?"
   and took "Hello? What?" as a greeting, so it never checked the line; and the voice did 0.89x for 0.92 but 0.96x
@@ -136,7 +141,8 @@ equivalent), a 0.6 s gap, then the reply on sonic-3.6, listened to blind:
   slower, there is no sudden change mid-sentence, unlike slowing only a figure. On Cartesia this is the speed setting
   Bolna already sends with each message, so it needs no speed tag.
 - **A pause after the acknowledgement helps if it's short:** 200 ms (measured 0.24 s) was preferred over none and
-  over 400 ms (0.40 s), though all three were close. In a call the pause should vary a little, so it doesn't sound
+  over 400 ms (0.40 s), though all three were close. In a whole call a pause at the low end (160 ms) was hard to
+  hear after a sentence end, so calls use 250-350 ms. In a call the pause should vary a little, so it doesn't sound
   mechanical. The variation is derived from the reply text rather than random, so the reply cache, keyed on what the
   voice is sent, still matches.
 - **Hindi wording matters more than delivery.** A literal translation of "I'm really sorry to hear that" ("मुझे ये
@@ -188,7 +194,9 @@ listened to blind on Cartesia sonic-3.6:
   written down while listening): it lets the caller get ready to write. With it, full stops between groups
   ("B C C. 9 2 0. 4 7 8. 1 5.") sounded slightly better than commas, and as good as slowing the whole sentence to
   0.92, which would have meant holding the sentence back until the number arrived. Chosen: a 400 ms pause, then
-  groups ending in full stops, at normal pace. One break tag per number, so Cartesia's warning about many breaks in a
+  groups ending in full stops. In the full call, at normal pace, the number then sounded rushed against today's
+  letter-by-letter pauses, so the reference itself is now read at 0.85 (only the number: the pause before it makes
+  the change of pace sound deliberate). One break tag per number, so Cartesia's warning about many breaks in a
   row doesn't apply.
 - Unrelated to delivery: in Hinglish, with the dues as data, the agent gave the due date as "seventeenth सितम्बर
   twenty twenty five", copying the template example's month and year instead of using the call's date.

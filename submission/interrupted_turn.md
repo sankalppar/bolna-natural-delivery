@@ -8,7 +8,7 @@
 
 **cut in**
 
-    'Sorry, wait, my other phone is ringing.', 2.70 s into the reply
+    'Sorry, wait, my other phone is ringing.', 2.71 s into the reply
 
 **LLM wrote**
 
@@ -16,15 +16,15 @@
 
 **voice sent**
 
-    <speed ratio="0.93"/><volume ratio="0.7"/>I understand, these things can happen. <break time="160ms"/>May I know by when you expect to be able to make the repayment so I can update your account accordingly?
+    <speed ratio="0.93"/><volume ratio="0.7"/>I understand, these things can happen. <break time="260ms"/>May I know by when you expect to be able to make the repayment so I can update your account accordingly?
 
 **history kept (next LLM request)**
 
-    [empathetic] I understand, these things can happen. May I know by when you expect to be able to make
+    [empathetic] I understand, these things can happen. May I know by when you expect to be able to
 
 **transcript shows**
 
-    I understand, these things can happen. May I know by when you expect to be able to make
+    I understand, these things can happen. May I know by when you expect to be able to
 
 ## Delivery off (today's Bolna)
 
