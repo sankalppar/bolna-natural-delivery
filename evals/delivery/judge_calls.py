@@ -26,6 +26,7 @@ import statistics
 import sys
 import urllib.request
 import wave
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -63,8 +64,14 @@ def transcribe(wav_bytes):
             data=wav_bytes,
             headers={"Authorization": f"Token {os.environ['DEEPGRAM_AUTH_TOKEN']}", "Content-Type": "audio/wav"},
         )
-        with urllib.request.urlopen(request, timeout=60) as response:
-            words = json.load(response)["results"]["channels"][0]["alternatives"][0]["words"]
+        for attempt in range(3):  # a request now and then hangs; a fresh one comes back in seconds
+            try:
+                with urllib.request.urlopen(request, timeout=20) as response:
+                    words = json.load(response)["results"]["channels"][0]["alternatives"][0]["words"]
+                break
+            except OSError:
+                if attempt == 2:
+                    raise
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(words))
     return json.loads(path.read_text())
@@ -165,6 +172,15 @@ def main():
     args = parser.parse_args()
 
     calls = yaml.safe_load(CALLS_FILE.read_text())["calls"]
+    # Transcribe every reply up front, several at a time; judge_call then reads them from the cache.
+    clips = [
+        cut(call_dir / "agent.wav", span["start"], span["end"])
+        for run in (args.before, args.after)
+        for call_dir in sorted(p for p in run.iterdir() if (p / "replies.json").exists())
+        for span in json.loads((call_dir / "replies.json").read_text())
+    ]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(transcribe, clips))
     report = {}
     for call_dir in sorted(p for p in args.after.iterdir() if (p / "replies.json").exists()):
         before_dir = args.before / call_dir.name

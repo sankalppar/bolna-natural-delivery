@@ -31,6 +31,7 @@ from bolna.helpers.tts_response_cache import TtsResponseCache, encode_clip
 from bolna.helpers.utils import format_messages
 from bolna.llms.message_models import strip_internal_keys
 from bolna.llms.types import LatencyData, LLMStreamChunk
+from bolna.prompts import DELIVERY_PROMPT
 from bolna.synthesizer.cartesia_synthesizer import CartesiaSynthesizer
 from bolna.synthesizer.deepgram_synthesizer import DeepgramSynthesizer
 from bolna.synthesizer.synthesizer_pool import SynthesizerPool
@@ -138,6 +139,44 @@ def reply_meta(sequence_id, end, style="neutral", pauses=(), category=None):
 
 def sent(synth, sequence_id=None):
     return "".join(c.args[0] for c in synth.sender.await_args_list if sequence_id is None or c.args[1] == sequence_id)
+
+
+# --- the LLM is asked for labels --------------------------------------------------------------------------------------
+
+
+def agent_task(natural_delivery):
+    return {
+        "task_type": "conversation",
+        "toolchain": {"execution": "parallel", "pipelines": [["transcriber", "llm", "synthesizer"]]},
+        "tools_config": {
+            "llm_agent": {
+                "agent_type": "simple_llm_agent",
+                "agent_flow_type": "streaming",
+                "llm_config": {"model": "gpt-4.1-mini", "provider": "openai", "max_tokens": 100, "temperature": 0.1},
+            },
+            "synthesizer": {
+                "provider": "cartesia",
+                "provider_config": {"voice": "Kavita", "voice_id": "v", "natural_delivery": natural_delivery},
+                "stream": True,
+            },
+            "transcriber": {"provider": "deepgram", "model": "nova-2", "language": "en", "stream": True},
+            "input": {"provider": "default"},
+            "output": {"provider": "default"},
+        },
+        "task_config": {},
+    }
+
+
+async def test_only_an_agent_with_delivery_is_asked_for_labels(monkeypatch):
+    """Delivery on with no labelling instructions leaves every reply neutral, which no other test would notice."""
+    monkeypatch.setenv("DEEPGRAM_AUTH_TOKEN", "test")
+    monkeypatch.setenv("CARTESIA_API_KEY", "test")
+    for natural_delivery in (True, False):
+        tm = TaskManager("agent", 0, agent_task(natural_delivery), MagicMock())
+        if getattr(tm, "synthesizer_monitor_task", None):
+            tm.synthesizer_monitor_task.cancel()
+        await tm.load_prompt("agent", 0, True, prompt_responses={"task_1": {"system_prompt": "Be helpful."}})
+        assert (DELIVERY_PROMPT in tm.conversation_history.get_copy()[0]["content"]) == natural_delivery
 
 
 # --- clean text everywhere but the voice -----------------------------------------------------------------------------

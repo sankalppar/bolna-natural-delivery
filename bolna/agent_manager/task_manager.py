@@ -2875,10 +2875,14 @@ class TaskManager(BaseManager):
         notes = "### Note:\n"
         if self._is_conversation_task() and self.use_fillers:
             notes += f"1.{FILLER_PROMPT}\n"
-        prompt = f"{enriched_prompt}\n{notes}\n{DATE_PROMPT.format(today, current_time, current_timezone)}"
-        if self._is_conversation_task() and self.natural_delivery:
-            prompt += f"\n\n{DELIVERY_PROMPT}"
-        return prompt
+        return (
+            f"{enriched_prompt}\n{notes}\n{DATE_PROMPT.format(today, current_time, current_timezone)}"
+            f"{self.__delivery_note()}"
+        )
+
+    def __delivery_note(self):
+        """How to label a reply's delivery, on every prompt of an agent whose voice voices it."""
+        return f"\n\n{DELIVERY_PROMPT}\n" if self._is_conversation_task() and self.natural_delivery else ""
 
     async def load_prompt(self, assistant_name, task_id, local, **kwargs):
         if self.task_config["task_type"] == "webhook":
@@ -2948,7 +2952,9 @@ class TaskManager(BaseManager):
                 notes = "### Note:\n"
                 notes += f"1.{FILLER_PROMPT}\n"
 
-            final_prompt = f"\n## Agent Prompt:\n\n{enriched_prompt}\n{notes}\n\n## Transcript:\n"
+            final_prompt = (
+                f"\n## Agent Prompt:\n\n{enriched_prompt}\n{notes}{self.__delivery_note()}\n\n## Transcript:\n"
+            )
             self.prompts["system_prompt"] = final_prompt
 
             self.system_prompt = {"role": "system", "content": final_prompt}
@@ -2976,7 +2982,9 @@ class TaskManager(BaseManager):
                 if self._is_conversation_task() and self.use_fillers:
                     notes = "### Note:\n"
                     notes += f"1.{FILLER_PROMPT}\n"
-                self.multilingual_prompts[lang_code] = f"\n## Agent Prompt:\n\n{enriched}\n{notes}\n\n## Transcript:\n"
+                self.multilingual_prompts[lang_code] = (
+                    f"\n## Agent Prompt:\n\n{enriched}\n{notes}{self.__delivery_note()}\n\n## Transcript:\n"
+                )
             logger.info(f"Loaded multilingual prompts for languages: {list(self.multilingual_prompts.keys())}")
 
         # Pin the STARTING language for LID-switch calls. Drift is not switch-only: QA showed
