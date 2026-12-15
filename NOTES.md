@@ -75,10 +75,11 @@ The most important thing was writing the key tests in advance and checking them 
 bypass the main requirements. I started with unit tests covering the main aspects of the solution, thinking about
 corner cases that might be missed while coding. I then made a long-term plan and gave the agent one step at a time
 rather than long instructions, so I could check each step's result. After each step I read the core code and asked
-how specific corner cases were handled. For example, when I asked to compare the timings of the before and after
-clips, the brisk "after" clip started later. Timing the LLM with and without the delivery prompt showed this was LLM
-variance and not the prompt, so I re-recorded both clips back to back. Most bugs, though, were caught by the unit
-tests, and running an interrupted call caught a Bolna bug where web calls never trimmed history on a barge-in (fixed,
+how specific corner cases were handled. For example, I asked how a figure split across chunks at a space or comma
+is handled, and it is held until the figure is complete, so the voice never gets half an amount. I also asked what
+happens if the LLM never closes a bracket. The first answer was that it waits for the next tag, but that could keep
+holding the reply while waiting for chunks that never fix it, so I had it give up after a fixed number of characters
+and send the text as it is. Most bugs, though, were caught by the unit tests, and running an interrupted call caught a Bolna bug where web calls never trimmed history on a barge-in (fixed,
 with a test).
 
 I also built an eval with both neutral and toned cases, to make sure no step made things worse, especially for the
