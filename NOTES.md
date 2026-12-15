@@ -39,7 +39,8 @@ Each style's reply, blind, at today's delivery and a few speed/volume candidates
   without commas; Cartesia treats the ratio as guidance and gives little above 1. What made the hurried reply sound
   wrong was the pauses at its commas and colon, so the prompt now asks for brisk replies in plain sentences without
   commas or asides. Brevity, not pace, is what [brisk] really changes: the comma-free reply at 1.0 was preferred
-  over 1.05 and 1.12 in both languages, so [brisk] no longer changes the speed.
+  over 1.05 and 1.12 in both languages. Since sonic-3.6 barely speeds up (below), [brisk] asks for 1.2 anyway: a
+  little faster speech suits a hurried caller, and the voice gives a few percent of it.
 - **Speeding up is Cartesia's, not ours (evals/delivery/speed_probe.py).** One sentence, voiced seconds, two renders
   each on sonic-3.6: a ratio of 1.2 gave about 1.04-1.08x and 1.4 about 1.07-1.08x, the same under Cartesia API
   versions 2024-06-10 (Bolna's) and 2025-04-16, and the same inline or as generation_config.speed; renders of one text
