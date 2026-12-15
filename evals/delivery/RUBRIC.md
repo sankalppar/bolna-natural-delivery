@@ -14,7 +14,6 @@ The label describes **how the reply should be voiced**, not the caller's emotion
 | `[calm]` | The caller is annoyed with the call or the company, or the reply gives bad news | "Third call this week", "stop calling me"; a waiver isn't possible, the card is blocked |
 | `[brisk]` | The caller is short of time | "I'm driving", "make it quick", "just tell me the amount" |
 | `[slow]` | The caller didn't understand | "What?", "kya? phir se boliye", "I didn't get the amount" |
-| `[pleased]` | Good news, from either side | Payment received, EMI conversion done, "I got a new job, I can pay now" |
 | `[pause]` | Anywhere a person would let something land | Before an important value, after bad news, between an acknowledgement and an ask |
 
 The words go with the label: short answers when brisk, simpler rephrasing (not repetition) when the caller didn't

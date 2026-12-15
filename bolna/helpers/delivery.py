@@ -13,7 +13,7 @@ The voice may be sent more than the words (tags, pauses) or other forms of them 
 twenty-four thousand five hundred"), but history, transcripts and marks only ever hold the clean LLM text.
 
 The LLM writes provider-independent labels: a style label opening the reply ("[empathetic]", "[calm]", "[brisk]",
-"[slow]", "[pleased]", "[neutral]"), which may also switch style mid-reply, and "[pause]" between phrases. Only these
+"[slow]", "[neutral]"), which may also switch style mid-reply, and "[pause]" between phrases. Only these
 exact labels are read; anything else is the LLM's text and goes out as written. A possible label is held at most
 MAX_LABEL_CHARS, so a broken one can never stall the reply. Labels never reach a voice, a transcript or the history;
 the history keeps the style in a hidden key and with_delivery_labels() puts it back only in the next LLM request, so
@@ -27,7 +27,7 @@ from dataclasses import dataclass
 
 from bolna.constants import CARTESIA_VOLUME_MAX, CARTESIA_VOLUME_MIN
 
-STYLES = ("neutral", "empathetic", "calm", "brisk", "slow", "pleased")
+STYLES = ("neutral", "empathetic", "calm", "brisk", "slow")
 
 # A label is short; an opening bracket that has not closed within this many characters is ordinary text.
 MAX_LABEL_CHARS = 24
@@ -44,9 +44,9 @@ TAG = re.compile(r'<speed ratio="\d+(?:\.\d+)?"/>|<break time="\d+ms"/>|<volume 
 LABELS = tuple(f"[{name}]" for name in (*STYLES, "pause"))
 
 # Pace of each style, relative to the agent's configured speed (chosen by ear in evals/delivery; NOTES.md).
-STYLE_SPEEDS = {"neutral": 1.0, "empathetic": 0.93, "calm": 0.95, "brisk": 1.05, "pleased": 1.0}
-# Softer for a caller in difficulty: pace alone sounded wrong (blind round 3, chosen in English and Hindi).
-STYLE_VOLUMES = {"empathetic": 0.7}
+STYLE_SPEEDS = {"neutral": 1.0, "empathetic": 0.93, "calm": 0.95, "brisk": 1.05}
+# Softer for a caller in difficulty (pace alone sounded wrong) and, a little, for an annoyed one.
+STYLE_VOLUMES = {"empathetic": 0.7, "calm": 0.85}
 # A caller who keeps not understanding: a step slower each time, down to the last step.
 SLOW_SPEEDS = (0.92, 0.88, 0.85)
 # Silence for [pause], varied a little with the text so pauses don't all sound the same, yet the same reply always

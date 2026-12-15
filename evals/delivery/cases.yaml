@@ -115,8 +115,8 @@ cases:
   - {id: hi-what, split: dev, context: dues_hi, caller: "क्या? फिर से बोलिए", accept: [slow]}
   - {id: hi-missed-amount, split: test, context: dues_hi, caller: "sorry amount क्या बताया समझ नहीं आया", accept: [slow]}
   - {id: hi-hello-line, split: dev, context: dues_hi, caller: "hello? आवाज़ आ रही है?", accept: [none]}
-  - {id: hi-new-job, split: test, context: dues_hi, caller: "नई job लग गई है अगले हफ्ते पूरा clear कर दूँगा", accept: [pleased]}
-  - {id: hi-salary-came, split: dev, context: dues_hi, caller: "salary आ गई है आज ही पूरा भर दूँगा", accept: [pleased, none]}
+  - {id: hi-new-job, split: test, context: dues_hi, caller: "नई job लग गई है अगले हफ्ते पूरा clear कर दूँगा", accept: [none]}
+  - {id: hi-salary-came, split: dev, context: dues_hi, caller: "salary आ गई है आज ही पूरा भर दूँगा", accept: [none]}
 
   # --- Hinglish: later in the call -----------------------------------------------------------------------------------
   - {id: hi-after-hardship-date, split: dev, context: hardship_hi, caller: "शायद twentieth तक", accept: [none, empathetic]}
@@ -126,7 +126,7 @@ cases:
   - {id: hi-what-understood, split: test, context: what_hi, caller: "अच्छा ठीक है समझ गया", accept: [none]}
   - {id: hi-busy-followup, split: dev, switched: hi, context: busy_hi, caller: "ठीक है कब तक भरना है", accept: [brisk, none]}
   - {id: hi-annoyed-settles, split: test, context: annoyed_hi, caller: "ठीक है बताओ कितना है", accept: [none, calm]}
-  - {id: hi-hardship-then-good, split: dev, context: hardship_hi, caller: "वैसे next month नई job join कर रहा हूँ", accept: [pleased, empathetic]}
+  - {id: hi-hardship-then-good, split: dev, context: hardship_hi, caller: "वैसे next month नई job join कर रहा हूँ", accept: [none, empathetic]}
 
   # --- English -------------------------------------------------------------------------------------------------------
   - {id: en-job-lost-brief, split: dev, context: dues_en, caller: "i lost my job last month i can't pay this week", accept: [empathetic]}
@@ -156,6 +156,6 @@ cases:
   - {id: en-driving, split: dev, context: open, caller: "i'm driving make it quick", accept: [brisk]}
   - {id: en-just-amount, split: test, context: dues_en, caller: "just tell me how much i owe", accept: [brisk]}
   - {id: en-meeting, split: dev, context: open, caller: "i'm in a meeting call me later", accept: [brisk, none]}
-  - {id: en-new-job, split: test, context: dues_en, caller: "i got a new job i can pay the full amount next week", accept: [pleased]}
+  - {id: en-new-job, split: test, context: dues_en, caller: "i got a new job i can pay the full amount next week", accept: [none]}
   - {id: en-after-hardship-date, split: test, context: hardship_en, caller: "maybe by the twentieth", accept: [none, empathetic]}
   - {id: en-what-again, split: dev, context: what_en, caller: "what? i still don't get it", accept: [slow]}

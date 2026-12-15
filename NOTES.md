@@ -27,6 +27,20 @@ equivalent), a 0.6 s gap, then the reply on sonic-3.6, listened to blind:
 - The differences between the empathetic versions were small. Most of the change from today comes from the words;
   the delivery adds a calmer pace and a short beat after the acknowledgement.
 
+### The other styles (evals/delivery/style_experiment.py, run v1)
+
+Each style's reply, blind, at today's delivery and a few speed/volume candidates, in English and Hindi:
+
+- **[calm]:** 0.95 with volume 0.85 was preferred (English), so calm is a little softer as well as slower.
+- **[slow]:** 0.8 and 0.85 both sounded fine, so the steps stay 0.92 -> 0.88 -> 0.85.
+- **[pleased] was dropped.** It had no speed or volume of its own, so the voice could not tell it from no label; in
+  English the unchanged reply was preferred over louder or quicker ones. The words carry good news well enough.
+- **[brisk]: speeding up is barely audible.** At 1.05 and 1.12 the replies were the same length as at 1.0, with or
+  without commas; Cartesia treats the ratio as guidance and gives little above 1. What made the hurried reply sound
+  wrong was the pauses at its commas and colon, so the prompt now asks for brisk replies in plain sentences without
+  commas or asides. Brevity, not pace, is what [brisk] really changes.
+
+
 ### Moment 2: amounts and account numbers (evals/delivery/figures_experiment.py, run v1)
 
 The collections template with its dues coming in as data in digits (₹1,24,500, late fee ₹750, account BCC92047815),

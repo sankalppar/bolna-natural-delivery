@@ -70,6 +70,16 @@ LINES = {
             "बहुत बढ़िया, thank you! आप Bolna app में Repayment section से अभी pay कर सकते हैं.",
         ),
     },
+    "brisk_short": {  # the brisk reply in plain sentences: commas made the voice pause, undoing the pace
+        "en": (
+            "I'm driving right now, just tell me quickly.",
+            "Thirty thousand rupees is due on the sixteenth. Can you pay by then?",
+        ),
+        "hi": (
+            "अभी drive कर रहा हूँ, जल्दी बोलो.",
+            "Thirty thousand rupees sixteenth तक due हैं. क्या आप तब तक pay कर पाएँगे?",
+        ),
+    },
     "slow": {
         "en": (
             "What? I didn't get the amount.",
@@ -85,6 +95,7 @@ LINES = {
 VARIANTS = {
     "calm": [(1.0, 1.0), (0.95, 1.0), (0.95, 0.85)],
     "brisk": [(1.0, 1.0), (1.05, 1.0), (1.12, 1.0)],
+    "brisk_short": [(1.0, 1.0), (1.05, 1.0), (1.12, 1.0)],
     "pleased": [(1.0, 1.0), (1.0, 1.15), (1.05, 1.0), (1.05, 1.15)],
     "slow": [(1.0, 1.0), (0.92, 1.0), (0.85, 1.0), (0.8, 1.0)],
 }
