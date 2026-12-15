@@ -1,0 +1,3 @@
+# Extra packages for evals/ (Bolna's own requirements cover the rest)
+pyyaml>=6.0
+sounddevice>=0.5
