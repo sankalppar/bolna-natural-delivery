@@ -100,7 +100,7 @@ one I marked acceptable.
 The test misses were a Hindi waiver request after a hardship that got no label, and "just tell me the amount" that
 got no `[brisk]`.
 
-The submitted moments in the simulated calls, with delivery off and on:
+The submitted moments in the simulated calls, with delivery off and on, are below.
 
 | Moment | Off | On |
 |---|---|---|
