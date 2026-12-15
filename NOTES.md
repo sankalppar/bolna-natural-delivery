@@ -1,5 +1,128 @@
 # Natural delivery: notes
 
+Bolna's agents say every reply the same way. Two moments where that sounds wrong, fixed inside the real pipeline
+(TaskManager -> Cartesia synthesizer), behind a per-voice flag (`natural_delivery` on the Cartesia config):
+
+1. **Hardship.** A caller says they lost their job; the agent answers in today's even, quick voice. Now the LLM can
+   open the reply with `[empathetic]`: the reply is a little slower (0.93) and softer (volume 0.7), with a short
+   pause where the LLM writes `[pause]`.
+2. **Figures.** "₹1,24,500" is read "rupees one, twenty-four thousand five hundred" (the lakh is lost) and an account
+   number is rattled off. Now amounts reach the voice in Indian-system words ("one lakh twenty-four thousand five
+   hundred rupees") and a reference gets a 400 ms pause, then short groups ("B C C. 9 2 0. 4 7 8. 1 5.").
+
+The LLM judges *what kind of moment* it is (labels); the pipeline decides *how that sounds* (speeds, volumes, pauses,
+how a figure is said). Labels for the other moments ride on the same path: `[calm]` (annoyed caller or bad news),
+`[brisk]` (caller in a hurry), `[slow]` (caller didn't understand; each `[slow]` reply in a row a step slower).
+
+## Test
+
+    .venv/bin/pytest tests/test_delivery_text.py tests/test_delivery_call.py tests/test_web_output_handler_duration.py -q
+
+The whole suite passes too (`.venv/bin/pytest -q`: 4046 passed, 1 skipped).
+
+**The tests fail without the change.** With `bolna/` checked out from before the change (the delivery module as a
+stub, everything else the same), 17 of the 59 delivery tests fail, all on behaviour: the split reply reads its labels
+out, "₹1,24," reaches the voice before its "500", and both interruption tests keep words the caller never heard. The
+42 that still pass are guards (an agent without the flag is untouched, other voices get plain text, and so on). The
+new web marks test fails without its one-line fix.
+
+## How it works
+
+`bolna/helpers/delivery.py` holds all of it; TaskManager and the Cartesia synthesizer call into it.
+
+- **Labels are read as the LLM streams** (`TagExtractor`, in the TaskManager generation loop). Chunks split anywhere,
+  so a possible label ("[empa") is held until it closes or can't be one; at most 24 characters, so a broken label
+  can't stall the reply. Only exact labels are read; anything else is the LLM's text. The clean text goes on as
+  before: to the synthesizer, the transcript and the history. The style travels beside it in the message's
+  meta_info.
+- **The synthesizer shapes the clean text** (`DeliveryShaper`, Cartesia only). It holds text only until its word is
+  complete, so a figure split across chunks ("₹1,24," + "500") reaches the voice whole, and builds a plan of runs
+  (text, speed, volume, pause before). `render()` turns the plan into Cartesia's `<speed>`, `<volume>` and `<break>`
+  tags; any other voice gets the plain text.
+- **History keeps only what was heard.** On a barge-in, Bolna estimates how much of the reply played from its audio
+  marks. With delivery on, `heard_text()` makes that estimate on the plan rather than on characters: pauses hold no
+  words, slower runs take longer, and a figure said as words maps back to the text the LLM wrote. The history never
+  holds a label; the style is kept in a hidden key and put back only in the next LLM request, so the model sees how
+  it labelled its earlier replies.
+- **The first word is no later than today.** Nothing waits for a whole reply: labels are held at most 24 characters,
+  words only to their end, figures at most 80 characters. Median first audio in the simulated calls: 1.82 s with
+  delivery on, 1.93 s off.
+- **The prompt.** `DELIVERY_PROMPT` (`bolna/prompts.py`) is added to the system prompt only for a conversation task
+  with the flag on. It describes when each label fits from what the caller said, with a Hinglish pair showing the
+  same script line needing a label after one caller and not another.
+
+### What each constraint has as a test
+
+| Constraint | Tests |
+|---|---|
+| Chunks split anywhere | `test_voice_text_is_the_same_however_the_reply_is_cut` (a labelled reply with a pause, an amount and an ID, cut at every point), `test_text_is_held_only_while_it_might_be_a_label_or_figure` |
+| History keeps only what was heard | `test_interrupted_during_pause_keeps_only_heard_text`, `test_half_received_amount_is_dropped_on_interruption`, `test_mark_carries_its_reply_like_telephony` |
+| Non-speech never spoken, tone never in transcripts | `test_labels_are_never_spoken`, `test_labels_stay_out_of_history_and_marks`, `test_hidden_style_reaches_only_the_next_llm_request`, `test_broken_label_goes_out_as_written_without_stalling` |
+| First word no later than today | `test_first_piece_is_not_delayed` |
+| Only for agents that ask | `test_only_an_agent_with_delivery_is_asked_for_labels`, `test_delivery_off_or_welcome_line_is_unchanged`, `test_only_cartesia_gets_tags`, `test_chat_and_fallback_voice_get_no_labels` |
+
+## One interrupted turn
+
+Simulated call `hardship_interrupted` (full output in `submission/interrupted_turn.md`). The caller says "Actually
+I lost my job last month. I can't pay this week." and cuts in 2.7 s into the reply, during the pause, with "Sorry,
+wait, my other phone is ringing."
+
+| | |
+|---|---|
+| **LLM wrote** | `[empathetic] I understand, these things can happen. [pause] May I know by when you expect to be able to make the repayment so I can update your account accordingly?` |
+| **Voice sent** | `<speed ratio="0.93"/><volume ratio="0.7"/>I understand, these things can happen. <break time="160ms"/>May I know by when you expect to be able to make the repayment so I can update your account accordingly?` |
+| **History kept** (as the next LLM request sees it) | `[empathetic] I understand, these things can happen. May I know by when you expect to be able to make` |
+| **Transcript shows** | `I understand, these things can happen. May I know by when you expect to be able to make` |
+
+The labels never reach the voice or the transcript; the style comes back only as a label in the next LLM request.
+History is trimmed at the barge-in Bolna detects (it stops the agent once it has transcribed a few words, about
+1.5 s after the caller started), so it keeps the words the agent said over the caller. With delivery off, today's
+character-proportion estimate trimmed the same reply to "...to be able to make the".
+
+## Audio
+
+In `submission/audio/`, from the simulated calls (Bolna's real pipeline, Cartesia sonic-3.6, a scripted caller
+voice). Each clip runs from the caller's line to the end of the agent's reply. "before" is delivery off (today's
+Bolna), "after" delivery on. The two arms are separate LLM runs, so some of the difference is wording.
+
+| Clip | Moment |
+|---|---|
+| `1-hardship-before.wav`, `1-hardship-after.wav` | "I lost my job last month": slower, softer, a short pause after the acknowledgement |
+| `2a-account-number-before.wav`, `2a-account-number-after.wav` | the account number: a pause, then "B C C. 9 2 0. 4 7 8. 1 5." (before: read from `**BCC92047815**`) |
+| `2b-amount-before.wav`, `2b-amount-after.wav` | the amount: "₹1,24,500" (the lakh is lost) vs "one lakh twenty-four thousand five hundred rupees" |
+| `3-interrupted-before.wav`, `3-interrupted-after.wav` | the interrupted turn above |
+| `4-repeated-what-before.wav`, `4-repeated-what-after.wav` | whole call: a caller who keeps saying "what?" |
+| `5-hinglish-tight-before.wav`, `5-hinglish-tight-after.wav` | whole call: the brief's "थोड़ा tight है" line in Hinglish |
+
+## Evaluation
+
+Three layers, so a bad-sounding reply can be traced to the LLM, the voice, or the pipeline:
+
+- **LLM:** does it write the right label? `evals/delivery/label_eval.py` on 83 caller lines in English and
+  Hinglish (`evals/delivery/cases.yaml`, rubric in `evals/delivery/RUBRIC.md`), each with the label(s) a person
+  would accept. Final prompt, claude-haiku-4-5, temperature 0.1, one run each: **80/83 accepted**, routine lines
+  left alone 36/36, a style when one was needed 27/30, no broken labels, every label in the first piece. Misses:
+  a Hindi waiver request after a hardship got no label, one "what?" got no `[slow]`, one "just tell me the amount"
+  got no `[brisk]`.
+- **Speech:** does the voice do what it was told? `evals/delivery/judge_calls.py` transcribes each simulated call's
+  replies (Deepgram) and measures pace (letters per voiced second) and silences from the audio. Pace is judged
+  against the spread of unlabelled replies (0.87-1.07x), since one reply's pace varies that much on its own.
+- **End to end:** simulated calls (`evals/harness/sim_call.py`, scripted caller lines in `evals/calls/debt_calls.yaml`
+  spoken by a caller voice through Bolna's real pipeline over a fake websocket) with delivery off and on: no label
+  spoken or kept in history, the moments landing.
+
+Results of the simulated calls (runs before-v2/after-v2, before-v4/after-v4 and final):
+
+- Hardship: `[empathetic]` with a pause; the 160 ms break heard as 480 ms of silence where a sentence end is ~300 ms.
+- Figures: "lakh" heard only with delivery on; the account number heard in order in both, after a pause with it on.
+- Irritated caller: `[calm]`, measured 0.95x as asked.
+- Repeated "what?" (`confused`): replies got simpler each time, but the LLM missed `[slow]` on the first "what?"
+  and took "Hello? What?" as a greeting, so it never checked the line; and the voice did 0.89x for 0.92 but 0.96x
+  for 0.88. Delivery off just repeated the same content.
+- No label spoken or left in history in any call.
+
+This is a handful of calls, so it shows where things break, not rates.
+
 ## Findings
 
 ### Moment 1: hardship (evals/delivery/hardship_experiment.py, runs v1 and v2)
@@ -69,6 +192,31 @@ listened to blind on Cartesia sonic-3.6:
   row doesn't apply.
 - Unrelated to delivery: in Hinglish, with the dues as data, the agent gave the due date as "seventeenth सितम्बर
   twenty twenty five", copying the template example's month and year instead of using the call's date.
+
+## Bolna bugs found on the way
+
+- **Web calls never trimmed history on a barge-in.** The default (websocket) output handler's marks lacked
+  `turn_id` and `response_uid`, which telephony handlers set, so `sync_history` found no pending marks for the turn
+  and kept the whole interrupted reply. Fixed in `bolna/output_handlers/default.py`, with a test.
+- **The Monica template's Hindi lines are masculine for a female agent** ("मैं समझता हूँ", "समझ गया", "भेज सकता
+  हूँ"), so the LLM copies them. Not changed (the template is the task's input); the delivery prompt's own Hindi
+  examples carry no gendered first person so they don't add to it.
+- With dues as data in Hinglish, the agent copied the template example's month and year instead of the call's date.
+
+## Limits
+
+- **Cartesia only.** Other voices get plain text (correct, just not shaped). The labels are provider-independent,
+  so another voice needs only its own `render()`.
+- **Voice control is guidance.** sonic-3.6 barely speeds up (1.2 gives ~1.05x) and slows down more than asked;
+  per-reply pace varies ±10% on its own, so a 0.93 can't be confirmed on one reply.
+- **History trims at the barge-in Bolna detects,** about 1.5 s after the caller starts talking, so words the agent
+  said over the caller stay in history. Kept deliberately: history then matches what actually came out.
+- **Hindi wording is the LLM's.** Delivery can't fix stiff or wrongly gendered Hindi; the prompt and template must.
+- **Small evals.** One run per case at temperature 0.1, and a few simulated calls; blind listening by one person.
+
+## Decisions and AI use
+
+DECISIONS_AND_AI
 
 ## Future work
 
