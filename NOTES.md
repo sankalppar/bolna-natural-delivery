@@ -38,7 +38,8 @@ Each style's reply, blind, at today's delivery and a few speed/volume candidates
 - **[brisk]: speeding up is barely audible.** At 1.05 and 1.12 the replies were the same length as at 1.0, with or
   without commas; Cartesia treats the ratio as guidance and gives little above 1. What made the hurried reply sound
   wrong was the pauses at its commas and colon, so the prompt now asks for brisk replies in plain sentences without
-  commas or asides. Brevity, not pace, is what [brisk] really changes.
+  commas or asides. Brevity, not pace, is what [brisk] really changes: the comma-free reply at 1.0 was preferred
+  over 1.05 and 1.12 in both languages, so [brisk] no longer changes the speed.
 
 
 ### Moment 2: amounts and account numbers (evals/delivery/figures_experiment.py, run v1)

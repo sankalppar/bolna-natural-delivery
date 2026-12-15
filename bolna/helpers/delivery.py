@@ -44,7 +44,7 @@ TAG = re.compile(r'<speed ratio="\d+(?:\.\d+)?"/>|<break time="\d+ms"/>|<volume 
 LABELS = tuple(f"[{name}]" for name in (*STYLES, "pause"))
 
 # Pace of each style, relative to the agent's configured speed (chosen by ear in evals/delivery; NOTES.md).
-STYLE_SPEEDS = {"neutral": 1.0, "empathetic": 0.93, "calm": 0.95, "brisk": 1.05}
+STYLE_SPEEDS = {"neutral": 1.0, "empathetic": 0.93, "calm": 0.95, "brisk": 1.0}
 # Softer for a caller in difficulty (pace alone sounded wrong) and, a little, for an annoyed one.
 STYLE_VOLUMES = {"empathetic": 0.7, "calm": 0.85}
 # A caller who keeps not understanding: a step slower each time, down to the last step.
