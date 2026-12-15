@@ -51,9 +51,12 @@ STYLE_VOLUMES = {"empathetic": 0.7, "calm": 0.85}
 SLOW_SPEEDS = (0.92, 0.88, 0.85)
 # Silence for [pause], varied a little with the text so pauses don't all sound the same, yet the same reply always
 # gets the same pause (the reply cache keys on what the voice is sent).
-PAUSE_MS = (150, 250)
+PAUSE_MS = (250, 350)
 # Silence before a reference read character by character, so the caller can get ready to note it down.
 REFERENCE_PAUSE_MS = 400
+# A reference is read slower than the sentence around it, so the caller can write it down; the pause before it
+# makes the change of pace sound deliberate.
+REFERENCE_SPEED = 0.85
 # An amount whose number may still be streaming in ("Rs. " then "8,500").
 CURRENCY_AT_END = re.compile(r"(?:₹|\bRs\.?|\bINR)\s*$")
 # The last word that has arrived ends in a digit: the rest of the figure may follow even after a space, since
@@ -216,7 +219,10 @@ class DeliveryShaper:
                 reference = text[figure.start : figure.end]
                 plan.append(
                     self._spoken(
-                        ". ".join(figure.groups) + ending, reference, max(REFERENCE_PAUSE_MS, 0 if lead else pause_ms)
+                        ". ".join(figure.groups) + ending,
+                        reference,
+                        max(REFERENCE_PAUSE_MS, 0 if lead else pause_ms),
+                        self.speed * REFERENCE_SPEED,
                     )
                 )
                 spoken, written, pause_ms = "", "", 0
@@ -224,12 +230,13 @@ class DeliveryShaper:
         plan.append(self._spoken(spoken + text[at:], written + text[at:], pause_ms))
         return [spoken for spoken in plan if spoken]
 
-    def _spoken(self, text, written, pause_ms):
+    def _spoken(self, text, written, pause_ms, speed=None):
         if not text:
             return None
-        cue, self.told = (self.speed, self.volume) != self.told, (self.speed, self.volume)
+        speed = self.speed if speed is None else speed
+        cue, self.told = (speed, self.volume) != self.told, (speed, self.volume)
         written = None if written == text else written
-        return Spoken(text, self.speed, pause_ms, cue, written, self.volume)
+        return Spoken(text, speed, pause_ms, cue, written, self.volume)
 
     def _pause_ms(self, offset):
         low, high = PAUSE_MS
