@@ -85,3 +85,26 @@ untouched: 80/83 accepted with the final prompt. Speech was checked from the aud
 pauses and pace from the audio itself, to confirm they matched the tags. Finally, I ran simulated and live calls with
 and without delivery, to check it holds up in a call and not only on the examples we tested. Details and commands:
 `evals/README.md`.
+
+## Results
+
+**Labels** (does the LLM pick the right tone? Claude Haiku 4.5, temperature 0.1, final prompt; a case passes if
+its label is one I marked acceptable):
+
+| Split | All | Neutral lines left alone | Either is fine | Tone when needed | Broken labels |
+|---|---|---|---|---|---|
+| dev (tuned on) | 41/42 | 17/17 | 10/10 | 14/15 (empathetic 6/6, calm 4/4, slow 3/4, brisk 1/1) | 0 |
+| test (untouched) | 39/41 | 19/19 | 7/7 | 13/15 (empathetic 7/8, calm 2/2, brisk 2/3, slow 2/2) | 0 |
+
+Test misses: a Hindi waiver request after a hardship got no label; "just tell me the amount" got no `[brisk]`.
+
+**Simulated calls** (the submitted moments, delivery off vs on):
+
+| Moment | Off | On |
+|---|---|---|
+| Hardship | no label; 290 ms of silence after "these things can happen." | `[empathetic]`; 700 ms there, slower and softer |
+| Amount | "lakh" not heard (Deepgram) | "one lakh twenty-four thousand five hundred rupees" heard |
+| Account number | read letter by letter from `**BCC92047815**` | 400 ms pause, then groups; 4.9 s vs 4.2 s at normal pace |
+| Brisk | replies 7.4 s, 18.6 s, 7.4 s | `[brisk]` on all three; 6.3 s, 17.4 s, 5.3 s |
+
+In every call: no label spoken or left in history, and first audio level (median 1.85 s off, 1.86 s on, 8 calls).
