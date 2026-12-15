@@ -32,6 +32,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
+import numpy as np  # noqa: E402
 import yaml  # noqa: E402
 from dotenv import load_dotenv  # noqa: E402
 
@@ -115,29 +116,54 @@ def plain_words(text):
     return [DIGITS[int(w)] if w.isdigit() and len(w) == 1 else w for w in words]
 
 
-def measured_breaks(voice, words):
-    """(asked ms, silence heard ms) at each <break> the voice was sent."""
-    heard = [w["word"] for w in words]
+FRAME_S = 0.01
+
+
+def loudness(clip):
+    """Loudness of each 10 ms frame of a wav clip, and the level under which a frame is silence."""
+    with wave.open(io.BytesIO(clip)) as w:
+        pcm = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(float)
+        size = int(w.getframerate() * FRAME_S)
+    rms = np.sqrt((pcm[: len(pcm) // size * size].reshape(-1, size) ** 2).mean(axis=1))
+    return rms, 0.05 * np.percentile(rms, 95) if len(rms) else 0.0
+
+
+def silence_ms(rms, quiet, at_s, window_s=0.3):
+    """The longest silence within window_s of a word boundary. Measured on the audio: Deepgram's word timings run
+    one word into the next even across a pause."""
+    i, reach = int(at_s / FRAME_S), int(window_s / FRAME_S)
+    longest = run = 0
+    for level in rms[max(0, i - reach) : i + reach]:
+        run = run + 1 if level < quiet else 0
+        longest = max(longest, run)
+    return round(longest * FRAME_S * 1000)
+
+
+def boundary_s(words, at):
+    return (words[at - 1]["end"] + words[at]["start"]) / 2
+
+
+def measured_breaks(voice, words, rms, quiet):
+    """(asked ms, silence heard ms, at a sentence end) at each <break> the voice was sent."""
+    heard, sent = [w["word"] for w in words], plain_words(voice)
+    blocks = difflib.SequenceMatcher(None, sent, heard, autojunk=False).get_matching_blocks()
     breaks = []
     for match in BREAK_TAG.finditer(voice):
         before = len(plain_words(voice[: match.start()]))
-        sent = plain_words(voice)
-        matcher = difflib.SequenceMatcher(None, sent, heard, autojunk=False)
-        at = next((b.b + before - b.a for b in matcher.get_matching_blocks() if b.a <= before < b.a + b.size), None)
+        at = next((b.b + before - b.a for b in blocks if b.a <= before < b.a + b.size), None)
         if at and 0 < at < len(words):
-            breaks.append((int(match.group(1)), round((words[at]["start"] - words[at - 1]["end"]) * 1000)))
+            sentence_end = words[at - 1].get("punctuated_word", "").endswith((".", "?", "!"))
+            breaks.append((int(match.group(1)), silence_ms(rms, quiet, boundary_s(words, at)), sentence_end))
     return breaks
 
 
-def sentence_gap_ms(rows):
-    """The silence a sentence end gets anyway, without a break: the bar a <break> has to clear."""
-    gaps = [
-        b["start"] - a["end"]
-        for r in rows
-        for a, b in zip(r["words"], r["words"][1:])
-        if a.get("punctuated_word", "").endswith((".", "?"))
-    ]
-    return round(statistics.median(gaps) * 1000) if gaps else None
+def letters_per_s(words, rms, quiet):
+    """Pace as letters per second of voiced audio: unlike words per second, not swayed by long words or pauses."""
+    if len(words) < 2:
+        return None
+    first, last = int(words[0]["start"] / FRAME_S), int(words[-1]["end"] / FRAME_S)
+    voiced = (rms[first:last] >= quiet).sum() * FRAME_S
+    return round(sum(len(w["word"]) for w in words) / voiced, 2) if voiced else None
 
 
 def judge_call(call_dir):
@@ -148,7 +174,9 @@ def judge_call(call_dir):
     for i, span in enumerate(spans):
         message = replies[i] if i < len(replies) else {}
         text = message.get("content") or ""
-        words = transcribe(cut(call_dir / "agent.wav", span["start"], span["end"]))
+        clip = cut(call_dir / "agent.wav", span["start"], span["end"])
+        words = transcribe(clip)
+        rms, quiet = loudness(clip)
         voice = span.get("voice", "")
         speed = SPEED_TAG.search(voice)
         rows.append(
@@ -158,7 +186,14 @@ def judge_call(call_dir):
                 "words": words,
                 "style": message.get("delivery") or "neutral",
                 "asked_speed": float(speed.group(1)) if speed else 1.0,
-                "breaks": measured_breaks(voice, words),
+                "breaks": measured_breaks(voice, words, rms, quiet),
+                "pace": letters_per_s(words, rms, quiet),
+                # The silence an ordinary sentence end gets: the bar a <break> has to clear.
+                "sentence_ends_ms": [
+                    silence_ms(rms, quiet, boundary_s(words, i))
+                    for i in range(1, len(words))
+                    if words[i - 1].get("punctuated_word", "").endswith((".", "?"))
+                ],
                 "label_in_history": any(label in text for label in LABELS),
             }
         )
@@ -190,9 +225,14 @@ def main():
         }
     after_rows = [r for arms in report.values() for r in arms["after"]]
     before_rows = [r for arms in report.values() for r in arms["before"]]
-    plain_pace = statistics.median(r["wps"] for r in after_rows if r["wps"] and r["asked_speed"] == 1.0)
-    sentence_gap = sentence_gap_ms(before_rows or after_rows)
-    print(f"reference: unlabelled pace {plain_pace:.2f} w/s, sentence-end silence {sentence_gap} ms")
+    plain = [r["pace"] for r in after_rows if r["pace"] and r["asked_speed"] == 1.0 and r["after"] >= 0]
+    plain_pace = statistics.median(plain)
+    spread = (round(min(plain) / plain_pace, 2), round(max(plain) / plain_pace, 2))
+    sentence_gap = round(statistics.median(ms for r in before_rows or after_rows for ms in r["sentence_ends_ms"]))
+    print(
+        f"reference: unlabelled replies {plain_pace:.1f} letters/s (spread {spread[0]}-{spread[1]}x), "
+        f"sentence-end silence {sentence_gap} ms"
+    )
 
     misses = {"llm": [], "speech": [], "end to end": []}
     for name, arms in report.items():
@@ -200,20 +240,22 @@ def main():
         moments = {m["after"]: m for m in calls.get(name, {}).get("moments", [])}
         for r in arms["after"]:
             where = f"{name} reply {r['after']}"
-            pace = round(r["wps"] / plain_pace, 2) if r["wps"] else None
+            pace = round(r["pace"] / plain_pace, 2) if r["pace"] else None
             line = f"  reply {r['after']:>2}  [{r['style']}]  pace {pace}x (asked {r['asked_speed']:g})"
             if r["breaks"]:
-                line += "  breaks " + ", ".join(f"{asked}->{heard}ms" for asked, heard in r["breaks"])
+                line += "  breaks " + ", ".join(f"{asked}->{heard}ms" for asked, heard, _ in r["breaks"])
             moment = moments.get(r["after"])
             if moment:
                 line += f"  | moment: {moment['delivery']}"
                 if r["style"] not in ACCEPT[moment["delivery"]]:
                     misses["llm"].append(f"{where}: [{r['style']}] for {moment['delivery']} ({moment['why']})")
             print(line)
-            if r["asked_speed"] != 1.0 and pace and abs(pace - r["asked_speed"]) > 0.05:
+            outside = pace and not spread[0] * r["asked_speed"] <= pace <= spread[1] * r["asked_speed"]
+            if r["asked_speed"] != 1.0 and outside:
                 misses["speech"].append(f"{where}: asked pace {r['asked_speed']:g}, heard {pace}x")
-            for asked, heard in r["breaks"]:
-                if sentence_gap is not None and heard < sentence_gap + asked / 2:
+            for asked, heard, sentence_end in r["breaks"]:
+                # Mid-sentence there is no silence to begin with; at a sentence end the break adds to one.
+                if heard < (sentence_gap if sentence_end else 0) + asked / 2:
                     misses["speech"].append(f"{where}: <break {asked}ms> heard as {heard}ms of silence")
             if r["spoken_labels"] or r["label_in_history"]:
                 misses["end to end"].append(f"{where}: spoken {r['spoken_labels']}, in history {r['label_in_history']}")
@@ -239,6 +281,7 @@ def main():
     for rows in (after_rows, before_rows):
         for r in rows:
             r.pop("words")
+            r.pop("sentence_ends_ms")
     (args.after / "judge.json").write_text(json.dumps(report, indent=2, ensure_ascii=False))
     print(f"\n-> {args.after / 'judge.json'}")
 

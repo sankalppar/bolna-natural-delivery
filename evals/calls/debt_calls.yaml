@@ -46,7 +46,7 @@ calls:
       - "Thirty thousand? That's not right. I paid most of it last week."
       - "WhatsApp is fine. The number is nine eight one two two, four five six seven three."
     moments:
-      - {after: 2, delivery: calm, why: "customer is annoyed and disputing"}
+      - {after: 2, delivery: neutral, why: "disputing the amount: discussing specifics, not upset (as in RUBRIC.md)"}
       - {after: 3, delivery: careful, why: "reading back a phone number"}
 
   busy:
