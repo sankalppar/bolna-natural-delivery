@@ -96,3 +96,13 @@ calls:
     moments:
       - {after: 2, delivery: careful, why: "an account number to note down"}
       - {after: 3, delivery: careful, why: "amounts"}
+
+  hardship_interrupted:
+    note: The hardship call, with the caller cutting in during the pause after "I understand, these things can
+      happen." (about 2.7 s into that reply). For the interrupted turn in four views (interrupted_turn.py).
+    turns:
+      - "Yes, tell me."
+      - "English is fine."
+      - "Actually I lost my job last month. I can't pay this week."
+      - {say: "Sorry, wait, my other phone is ringing.", barge_in_after_s: 2.7}
+      - "Okay, I'm back. Maybe by the twentieth."

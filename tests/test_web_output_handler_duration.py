@@ -28,7 +28,14 @@ class _FakeWebSocket:
 def _packet(audio, fmt="pcm"):
     return {
         "data": audio,
-        "meta_info": {"type": "audio", "format": fmt, "sequence_id": 4, "message_category": "agent_response"},
+        "meta_info": {
+            "type": "audio",
+            "format": fmt,
+            "sequence_id": 4,
+            "turn_id": 4,
+            "response_uid": "r4",
+            "message_category": "agent_response",
+        },
     }
 
 
@@ -84,3 +91,10 @@ def test_mark_carries_sent_ts_like_telephony():
     # wait_for_current_message and the ack/latency paths all filter on sent_ts.
     _, mark, _ = _run()
     assert all(m["sent_ts"] > 0 for m in mark.get_chunk_marks())
+
+
+def test_mark_carries_its_reply_like_telephony():
+    # sync_history trims the reply a barge-in cut off by these; without them it kept the whole reply.
+    _, mark, _ = _run()
+    pending = [m for m in mark.mark_event_meta_data.values() if m.get("type") != "pre_mark_message"]
+    assert pending and all((m["turn_id"], m["response_uid"]) == (4, "r4") for m in pending)

@@ -42,7 +42,9 @@ from starlette.websockets import WebSocketDisconnect  # noqa: E402
 
 from evals.harness.caller_voice import CALLER_RATE, caller_pcm  # noqa: E402
 
+from bolna.agent_manager import task_manager  # noqa: E402
 from bolna.agent_manager.assistant_manager import AssistantManager  # noqa: E402
+from bolna.helpers.delivery import TagExtractor  # noqa: E402
 from bolna.synthesizer.cartesia_synthesizer import CartesiaSynthesizer  # noqa: E402
 from bolna.models import (  # noqa: E402
     CartesiaConfig,
@@ -91,6 +93,8 @@ class FakeWebSocket:
         self.caller_audio = []  # caller: (start_s, int16 array @ CALLER_RATE)
         self.caller_buffer, self.caller_pos = None, 0
         self.ack_queue = asyncio.Queue()
+        self.cleared = 0  # barge-ins so far
+        self.caller_done_at = 0.0
 
     def now(self):
         return time.monotonic() - self.t0
@@ -116,8 +120,22 @@ class FakeWebSocket:
             self.last_audio_ts = self.now()
             self.audio.append((start, pcm))
             self.log("agent_audio", start=round(start, 3), dur=round(len(pcm) / SAMPLE_RATE, 3))
+        elif response.get("type") == "clear":
+            self.clear()
         else:
             self.log("agent_text", data=response.get("data"))
+
+    def clear(self):
+        """Barge-in: a player stops at once, dropping the audio it has not played and the marks it will not reach."""
+        now = self.now()
+        played = []
+        for start, pcm in self.audio:
+            if start < now:
+                played.append((start, pcm[: int((now - start) * SAMPLE_RATE)]))
+        self.audio = played
+        self.play_end = now
+        self.cleared += 1
+        self.log("clear")
 
     async def send_text(self, text):
         message = json.loads(text)
@@ -126,13 +144,14 @@ class FakeWebSocket:
             return
         # A player acks marks in the order it reaches them: a pre-mark when its chunk starts playing, a post-mark
         # when it ends. Both come due at play_end as of now. One FIFO keeps acks due at the same instant in order.
-        self.ack_queue.put_nowait((self.play_end, message["name"]))
+        self.ack_queue.put_nowait((self.play_end, message["name"], self.cleared))
 
     async def ack_loop(self):
         while True:
-            due, name = await self.ack_queue.get()
+            due, name, cleared = await self.ack_queue.get()
             await asyncio.sleep(max(0.0, due - self.now()))
-            self.incoming.put_nowait({"type": "mark", "name": name})
+            if cleared == self.cleared:  # its audio was not dropped by a barge-in
+                self.incoming.put_nowait({"type": "mark", "name": name})
 
     async def close(self):
         self.log("ws_closed")
@@ -163,7 +182,14 @@ class FakeWebSocket:
         self.caller_buffer, self.caller_pos = pcm, 0
         while self.caller_pos < len(pcm):
             await asyncio.sleep(0.02)
+        self.caller_done_at = self.now()
         self.log("caller_done")
+
+    async def reply_started(self):
+        """When the reply to the caller's last line started playing."""
+        while not any(start >= self.caller_done_at for start, _ in self.audio):
+            await asyncio.sleep(0.02)
+        return min(start for start, _ in self.audio if start >= self.caller_done_at)
 
     async def wait_for_agent(self):
         """Until the agent has spoken and then been silent for SETTLE_S, or the timeout."""
@@ -324,18 +350,44 @@ async def run(turns, out_dir, voice_id, tts_model, natural_delivery=False, promp
             ws.log("voice_sent", sequence_id=sequence_id, text=text)
         return await send(synth, text, sequence_id, end_of_llm_stream)
 
-    patch = mock.patch.object(CartesiaSynthesizer, "sender", recorded_send)
-    patch.start()
+    extract = TagExtractor.feed
+
+    def recorded_extract(extractor, text):
+        """What the LLM wrote, labels included, piece by piece."""
+        ws.log("llm_wrote", text=text)
+        return extract(extractor, text)
+
+    label = task_manager.with_delivery_labels
+
+    def recorded_request(messages):
+        """The history the next LLM request carries, with its hidden styles put back as labels."""
+        labelled = label(messages)
+        ws.log("llm_request", messages=[{"role": str(m.get("role")), "content": m.get("content")} for m in labelled])
+        return labelled
+
+    patches = [
+        mock.patch.object(CartesiaSynthesizer, "sender", recorded_send),
+        mock.patch.object(TagExtractor, "feed", recorded_extract),
+        mock.patch.object(task_manager, "with_delivery_labels", recorded_request),
+    ]
+    for patch in patches:
+        patch.start()
     call = asyncio.create_task(consume())
     ws.incoming.put_nowait({"type": "init", "meta_data": {"context_data": {}}})  # web client hello: plays welcome
     mic = asyncio.create_task(ws.mic_loop())
     acker = asyncio.create_task(ws.ack_loop())
     ok = await ws.wait_for_agent()  # welcome message
     ws.log("welcome_done", ok=ok)
-    for text in turns:
-        await ws.say(text)
-        ok = await ws.wait_for_agent()
-        ws.log("turn_done", ok=ok)
+    # A turn is a line, or {say, barge_in_after_s}: spoken that long into the agent's reply, over it.
+    turns = [{"say": turn} if isinstance(turn, str) else turn for turn in turns]
+    for turn, after in zip(turns, [*turns[1:], {}]):
+        if "barge_in_after_s" in turn:
+            started = await ws.reply_started()
+            await asyncio.sleep(max(0.0, started + turn["barge_in_after_s"] - ws.now()))
+        await ws.say(turn["say"])
+        if "barge_in_after_s" not in after:
+            ok = await ws.wait_for_agent()
+            ws.log("turn_done", ok=ok)
     mic.cancel()
     acker.cancel()
     ws.incoming.put_nowait(None)  # caller hangs up
@@ -344,7 +396,8 @@ async def run(turns, out_dir, voice_id, tts_model, natural_delivery=False, promp
     except asyncio.TimeoutError:
         ws.log("call_end_timeout")
         call.cancel()
-    patch.stop()
+    for patch in patches:
+        patch.stop()
 
     ws.write_wav(out_dir / "call.wav")
     agent_only = FakeWebSocket([])
