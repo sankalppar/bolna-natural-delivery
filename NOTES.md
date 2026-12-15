@@ -40,6 +40,10 @@ Each style's reply, blind, at today's delivery and a few speed/volume candidates
   wrong was the pauses at its commas and colon, so the prompt now asks for brisk replies in plain sentences without
   commas or asides. Brevity, not pace, is what [brisk] really changes: the comma-free reply at 1.0 was preferred
   over 1.05 and 1.12 in both languages, so [brisk] no longer changes the speed.
+- **Speeding up is Cartesia's, not ours (evals/delivery/speed_probe.py).** One sentence, voiced seconds: on sonic-3.6
+  a ratio of 1.2 gave the same pace as none (0.98x) whether sent inline or as generation_config.speed, 1.4 gave
+  about 1.12x, while 0.85 slowed it to about 0.8x. On sonic-3, 1.2 gave 1.14x. So the value reaches the voice; sonic-3.6
+  responds little to speeding up and more than asked to slowing down. One render per value, so roughly.
 
 
 ### Moment 2: amounts and account numbers (evals/delivery/figures_experiment.py, run v1)
