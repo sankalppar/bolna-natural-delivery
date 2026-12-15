@@ -94,6 +94,7 @@ class FakeWebSocket:
         self.caller_buffer, self.caller_pos = None, 0
         self.ack_queue = asyncio.Queue()
         self.cleared = 0  # barge-ins so far
+        self.caller_language = "en"
         self.caller_done_at = 0.0
 
     def now(self):
@@ -175,7 +176,7 @@ class FakeWebSocket:
 
     async def say(self, text):
         """Speak a caller line and return once its last frame has been sent."""
-        pcm = caller_pcm(text)
+        pcm = caller_pcm(text, language=self.caller_language)
         start = self.now()
         self.log("caller_says", data=text, dur=round(len(pcm) / CALLER_RATE, 3))
         self.caller_audio.append((start, pcm))
@@ -321,12 +322,13 @@ def reply_spans(events, audio):
     return spans
 
 
-async def run(turns, out_dir, voice_id, tts_model, natural_delivery=False, prompt="monica"):
+async def run(turns, out_dir, voice_id, tts_model, natural_delivery=False, prompt="monica", stt="en", caller="en"):
     system_prompt, recipient = figures_prompt() if prompt == "figures" else (SYSTEM_PROMPT, {})
     events = []
     ws = FakeWebSocket(events)
+    ws.caller_language = caller
     manager = AssistantManager(
-        build_agent_config(voice_id, tts_model, natural_delivery=natural_delivery),
+        build_agent_config(voice_id, tts_model, natural_delivery=natural_delivery, stt=stt),
         ws=ws,
         assistant_id="sim_agent",
         prompt_responses={"task_1": {"system_prompt": system_prompt}},
@@ -449,6 +451,8 @@ def main():
                 args.tts_model,
                 natural_delivery=args.delivery == "on",
                 prompt=call.get("prompt", "monica"),
+                stt=call.get("stt", "en"),
+                caller=call.get("caller_language", "en"),
             )
         )
         logging.getLogger().removeHandler(handler)

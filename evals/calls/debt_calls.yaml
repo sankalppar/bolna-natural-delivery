@@ -106,3 +106,36 @@ calls:
       - "Actually I lost my job last month. I can't pay this week."
       - {say: "Sorry, wait, my other phone is ringing.", barge_in_after_s: 2.7}
       - "Okay, I'm back. Maybe by the twentieth."
+
+  confused:
+    note: The caller keeps not understanding. Each [slow] reply should come a step slower (the pipeline's part), and
+      by the third or fourth the agent should rephrase or check the line rather than repeat (the LLM's part).
+      Replies repeat much the same content, so the measured pace shows whether the voice follows the speed tag.
+    turns:
+      - "Yes, tell me."
+      - "English is fine."
+      - "What?"
+      - "Sorry, what? I didn't get that."
+      - "What? I still can't understand."
+      - "Hello? What?"
+      - "Okay, got it now."
+    moments:
+      - {after: 2, delivery: slow, why: "didn't understand"}
+      - {after: 3, delivery: slow, why: "still didn't understand: a step slower"}
+      - {after: 4, delivery: slow, why: "third time: slower again, rephrase"}
+      - {after: 5, delivery: slow, why: "fourth time: at the floor, check the line"}
+      - {after: 6, delivery: neutral, why: "understood: back to normal pace"}
+
+  hinglish_tight:
+    note: The brief's Hinglish line from a Hindi-speaking caller. The reply should be relaxed Hinglish, not stiff Hindi
+      (the LLM's wording, judged by reading and listening); it is not a stated hardship, so no label or [empathetic]
+      both do. Needs the multilingual transcriber; Bolna's language switcher stays off, the prompt handles language.
+    stt: multi
+    caller_language: hi
+    turns:
+      - "हाँ बोलिए"
+      - "हिंदी में बात करते हैं"
+      - "हाँ जी bill मिला है but अभी थोड़ा tight है"
+      - "अगले हफ्ते तक कर दूँगा"
+    moments:
+      - {after: 2, delivery: neutral, accept: [neutral, empathetic], why: "the brief's line: register, not hardship"}

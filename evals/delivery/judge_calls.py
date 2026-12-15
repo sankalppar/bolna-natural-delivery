@@ -51,17 +51,19 @@ ACCEPT = {
     "calm": {"calm"},
     "brisk": {"brisk", "neutral"},
     "careful": {"neutral", "slow", "calm"},
+    "slow": {"slow"},
 }
 SPEED_TAG = re.compile(r'<speed ratio="([\d.]+)"/>')
 BREAK_TAG = re.compile(r'<break time="(\d+)ms"/>')
 
 
-def transcribe(wav_bytes):
-    """Deepgram nova-3 words with timings, cached on the audio."""
-    path = CACHE_DIR / f"{hashlib.sha256(wav_bytes).hexdigest()[:16]}.json"
+def transcribe(wav_bytes, language="en"):
+    """Deepgram nova-3 words with timings, cached on the audio. "multi" for a Hindi or Hinglish reply."""
+    key = hashlib.sha256(wav_bytes).hexdigest()[:16] + ("" if language == "en" else f"-{language}")
+    path = CACHE_DIR / f"{key}.json"
     if not path.exists():
         request = urllib.request.Request(
-            "https://api.deepgram.com/v1/listen?model=nova-3&language=en&punctuate=true",
+            f"https://api.deepgram.com/v1/listen?model=nova-3&language={language}&punctuate=true",
             data=wav_bytes,
             headers={"Authorization": f"Token {os.environ['DEEPGRAM_AUTH_TOKEN']}", "Content-Type": "audio/wav"},
         )
@@ -112,7 +114,7 @@ def judge_reply(words, text):
 
 def plain_words(text):
     """A text's words as Deepgram writes them: lower case, digits as words."""
-    words = re.findall(r"[a-z0-9']+", strip_tags(text).lower())
+    words = re.findall(r"[\w\u0900-\u097f']+", strip_tags(text).lower())  # Devanagari vowel signs are not \w
     return [DIGITS[int(w)] if w.isdigit() and len(w) == 1 else w for w in words]
 
 
@@ -166,7 +168,7 @@ def letters_per_s(words, rms, quiet):
     return round(sum(len(w["word"]) for w in words) / voiced, 2) if voiced else None
 
 
-def judge_call(call_dir):
+def judge_call(call_dir, language="en"):
     spans = json.loads((call_dir / "replies.json").read_text())
     messages = json.loads((call_dir / "output.json").read_text())["messages"]
     replies = [m for m in messages if m["role"] == "assistant"]
@@ -175,7 +177,7 @@ def judge_call(call_dir):
         message = replies[i] if i < len(replies) else {}
         text = message.get("content") or ""
         clip = cut(call_dir / "agent.wav", span["start"], span["end"])
-        words = transcribe(clip)
+        words = transcribe(clip, language)
         rms, quiet = loudness(clip)
         voice = span.get("voice", "")
         speed = SPEED_TAG.search(voice)
@@ -208,20 +210,23 @@ def main():
 
     calls = yaml.safe_load(CALLS_FILE.read_text())["calls"]
     # Transcribe every reply up front, several at a time; judge_call then reads them from the cache.
+    language = {name: "multi" if call.get("stt") == "multi" else "en" for name, call in calls.items()}
     clips = [
-        cut(call_dir / "agent.wav", span["start"], span["end"])
+        (cut(call_dir / "agent.wav", span["start"], span["end"]), language.get(call_dir.name, "en"))
         for run in (args.before, args.after)
         for call_dir in sorted(p for p in run.iterdir() if (p / "replies.json").exists())
         for span in json.loads((call_dir / "replies.json").read_text())
     ]
     with ThreadPoolExecutor(max_workers=8) as pool:
-        list(pool.map(transcribe, clips))
+        list(pool.map(lambda clip: transcribe(*clip), clips))
     report = {}
     for call_dir in sorted(p for p in args.after.iterdir() if (p / "replies.json").exists()):
         before_dir = args.before / call_dir.name
         report[call_dir.name] = {
-            "before": judge_call(before_dir) if (before_dir / "replies.json").exists() else [],
-            "after": judge_call(call_dir),
+            "before": judge_call(before_dir, language.get(call_dir.name, "en"))
+            if (before_dir / "replies.json").exists()
+            else [],
+            "after": judge_call(call_dir, language.get(call_dir.name, "en")),
         }
     after_rows = [r for arms in report.values() for r in arms["after"]]
     before_rows = [r for arms in report.values() for r in arms["before"]]
@@ -247,7 +252,7 @@ def main():
             moment = moments.get(r["after"])
             if moment:
                 line += f"  | moment: {moment['delivery']}"
-                if r["style"] not in ACCEPT[moment["delivery"]]:
+                if r["style"] not in set(moment.get("accept") or ACCEPT[moment["delivery"]]):
                     misses["llm"].append(f"{where}: [{r['style']}] for {moment['delivery']} ({moment['why']})")
             print(line)
             outside = pace and not spread[0] * r["asked_speed"] <= pace <= spread[1] * r["asked_speed"]
