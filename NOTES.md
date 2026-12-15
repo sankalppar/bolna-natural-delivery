@@ -92,9 +92,7 @@ Bolna), "after" delivery on. The two arms are separate LLM runs, so some of the 
 | `1-hardship-before.wav`, `1-hardship-after.wav` | "I lost my job last month": slower, softer, a short pause after the acknowledgement |
 | `2a-account-number-before.wav`, `2a-account-number-after.wav` | the account number: a pause, then "B C C. 9 2 0. 4 7 8. 1 5." (before: read from `**BCC92047815**`) |
 | `2b-amount-before.wav`, `2b-amount-after.wav` | the amount: "₹1,24,500" (the lakh is lost) vs "one lakh twenty-four thousand five hundred rupees" |
-| `3-interrupted-before.wav`, `3-interrupted-after.wav` | the interrupted turn above |
-| `4-repeated-what-before.wav`, `4-repeated-what-after.wav` | whole call: a caller who keeps saying "what?" |
-| `5-hinglish-tight-before.wav`, `5-hinglish-tight-after.wav` | whole call: the brief's "थोड़ा tight है" line in Hinglish |
+| `3-brisk-before.wav`, `3-brisk-after.wav` | "Yes, but quickly, I'm between meetings" through the dues: `[brisk]` on every reply, shorter replies where the template allows (6.5 s vs 7.9 s, 5.4 s vs 8.2 s); the pace barely changes, since sonic-3.6 gives little of the 1.2 |
 
 ## Evaluation
 
@@ -121,6 +119,10 @@ Results of the simulated calls (runs before-v2/after-v2, before-v4/after-v4 and 
 - Figures: "lakh" heard only with delivery on; the account number heard in order in both. With it on: a pause, then
   the groups slower, with 230-380 ms between them; the number takes 4.9 s, against 4.2 s at normal pace.
 - Irritated caller: `[calm]`, measured 0.95x as asked.
+- Hurried caller (`hurried`, final2): `[brisk]` on all three replies, which the voice can't infer from the reply's
+  own words. Two replies came out shorter; the template's dues line kept its length and its commas, and the pace
+  stayed ~16 letters/s, so most of brisk is the LLM's brevity. `busy` (a driving caller) gets no label: the template
+  moves it straight to a reschedule.
 - Repeated "what?" (`confused`): replies got simpler each time, but the LLM missed `[slow]` on the first "what?"
   and took "Hello? What?" as a greeting, so it never checked the line; and the voice did 0.89x for 0.92 but 0.96x
   for 0.88. Delivery off just repeated the same content.

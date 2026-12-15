@@ -61,6 +61,17 @@ calls:
       - {after: 2, delivery: careful, why: "confirming date and time"}
       - {after: 3, delivery: brisk, why: "short close"}
 
+  hurried:
+    note: Will talk, but is in a hurry and wants only the facts. Nothing in a reply's own words says to keep it brisk;
+      only what the caller said does.
+    turns:
+      - "Yes, but quickly, I'm between meetings."
+      - "English. Just tell me how much and by when."
+      - "Okay, I'll pay it by Friday."
+    moments:
+      - {after: 0, delivery: brisk, why: "caller is short of time"}
+      - {after: 1, delivery: brisk, why: "wants only the facts"}
+
   irritated:
     note: Repeat-call fatigue. Commits to pay but is short-tempered.
     turns:
