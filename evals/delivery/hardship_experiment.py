@@ -7,6 +7,7 @@ normal pace and slightly slower. Replies are sent in Bolna-style 40-character pi
 Usage:
     .venv/bin/python evals/delivery/hardship_experiment.py --tag v1
     .venv/bin/python evals/delivery/hardship_experiment.py --tag v2 --round 2   # pause length at the slower pace
+    .venv/bin/python evals/delivery/hardship_experiment.py --tag v3 --round 3   # softer, at the chosen pace and pause
 
 Writes runs/hardship/<tag>/: clips/*.wav, index.md (what each clip was sent), blind/<language>/NN.wav and
 blind/key.json. Asks before spending Cartesia credits.
@@ -53,8 +54,18 @@ LINES = {
 }
 
 
+VOLUMES = (0.85, 0.7)  # Cartesia's volume ratio, 0.5-2.0
+
+
 def clips_for(lines, round_):
-    """(name, text, speed) per clip. Round 1: today, and pause x pace. Round 2: the slower pace, pause length."""
+    """(name, text, speed) per clip. Round 1: today, and pause x pace. Round 2: the slower pace, pause length.
+    Round 3: the chosen pace and pause, at today's volume and softer, the volume tag opening the reply as the
+    pipeline would send it."""
+    if round_ == "3":
+        text = f"{lines['ack']} {pause_tag(200)}{lines['rest']}"
+        return [("want-pause200-slower", text, SLOWER)] + [
+            (f"want-pause200-slower-volume{volume}", f'<volume ratio="{volume}"/>{text}', SLOWER) for volume in VOLUMES
+        ]
     if round_ == "1":
         clips = [("today", lines["today"], 1.0)]
         for pause in (False, True):
@@ -86,10 +97,18 @@ def upsample(pcm):
 async def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--tag", default="v1")
-    parser.add_argument("--round", default="1", choices=["1", "2"])
+    parser.add_argument("--round", default="1", choices=["1", "2", "3"])
     args = parser.parse_args()
     out = REPO / "runs" / "hardship" / args.tag
     (out / "clips").mkdir(parents=True, exist_ok=True)
+    for earlier in (REPO / "runs" / "hardship").glob("*/clips/*.wav"):  # the same clip from an earlier round is reused
+        if earlier.parent != out / "clips" and not (out / "clips" / earlier.name).exists():
+            if any(
+                earlier.name == f"{language}-{name}.wav"
+                for language in LINES
+                for name, _, _ in clips_for(LINES[language], args.round)
+            ):
+                shutil.copy(earlier, out / "clips" / earlier.name)
 
     plan = {language: clips_for(lines, args.round) for language, lines in LINES.items()}
     todo = [
@@ -120,10 +139,15 @@ async def main():
                     write_wav(path, caller + gap + reply)
                 with wave.open(str(path)) as f:
                     seconds = f.getnframes() / f.getframerate()
+                    pcm = np.frombuffer(f.readframes(f.getnframes()), dtype=np.int16).astype(float)
+                reply_pcm = pcm[len(caller) // 2 + len(gap) // 2 :]
+                level = 20 * np.log10(np.sqrt(np.mean(reply_pcm**2)) / 32768)  # did the voice follow the tag?
                 shutil.copy(path, out / "blind" / language / f"{number:02d}.wav")
                 key[f"{language}/{number:02d}"] = name
-                index.append(f"- **{name}** (speed {speed}, {seconds:.1f}s): `{' | '.join(sent_pieces(text))}`")
-                print(f"{language} {name:18} {seconds:5.1f}s")
+                index.append(
+                    f"- **{name}** (speed {speed}, {seconds:.1f}s, reply {level:.1f} dBFS): `{' | '.join(sent_pieces(text))}`"
+                )
+                print(f"{language} {name:36} {seconds:5.1f}s  reply {level:6.1f} dBFS")
     (out / "index.md").write_text("\n".join(index) + "\n")
     (out / "blind" / "key.json").write_text(json.dumps(key, indent=2))
     print(f"-> {out}")
