@@ -111,7 +111,7 @@ class CartesiaSynthesizer(StreamSynthesizer):
             self.delivery_shaper = None
         if self.task_manager_instance is not None:
             self.task_manager_instance.record_delivery_plan(sequence_id, plan)
-        return render(plan, self.provider_name, self.speed)
+        return render(plan, self.provider_name, self.speed, self.volume)
 
     def _on_push(self, meta_info, text):
         """Fresh context_id on turn/sequence change or after the previous finalized. The handoff

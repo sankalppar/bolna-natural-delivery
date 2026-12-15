@@ -25,6 +25,8 @@ import re
 import zlib
 from dataclasses import dataclass
 
+from bolna.constants import CARTESIA_VOLUME_MAX, CARTESIA_VOLUME_MIN
+
 STYLES = ("neutral", "empathetic", "calm", "brisk", "slow", "pleased")
 
 # A label is short; an opening bracket that has not closed within this many characters is ordinary text.
@@ -32,8 +34,9 @@ MAX_LABEL_CHARS = 24
 # Most text the shaper may hold while deciding whether it is a figure.
 MAX_HELD_CHARS = 80
 
-# Cartesia sonic-3 accepts speed ratios in this range.
+# Cartesia sonic-3 accepts speed and volume ratios in these ranges.
 CARTESIA_SPEED_RANGE = (0.6, 1.5)
+CARTESIA_VOLUME_RANGE = (CARTESIA_VOLUME_MIN, CARTESIA_VOLUME_MAX)
 
 TAG = re.compile(r'<speed ratio="\d+(?:\.\d+)?"/>|<break time="\d+ms"/>|<volume ratio="\d+(?:\.\d+)?"/>')
 
@@ -42,6 +45,8 @@ LABELS = tuple(f"[{name}]" for name in (*STYLES, "pause"))
 
 # Pace of each style, relative to the agent's configured speed (chosen by ear in evals/delivery; NOTES.md).
 STYLE_SPEEDS = {"neutral": 1.0, "empathetic": 0.93, "calm": 0.95, "brisk": 1.05, "pleased": 1.0}
+# Softer for a caller in difficulty: pace alone sounded wrong (blind round 3, chosen in English and Hindi).
+STYLE_VOLUMES = {"empathetic": 0.7}
 # A caller who keeps not understanding: a step slower each time, down to the last step.
 SLOW_SPEEDS = (0.92, 0.88, 0.85)
 # Silence for [pause], varied a little with the text so pauses don't all sound the same, yet the same reply always
@@ -68,14 +73,15 @@ class Extracted:
 
 @dataclass(frozen=True)
 class Spoken:
-    """A run of reply text and how to voice it. speed is relative to the agent's configured speed; cue says whether
-    the voice must be told that speed here (it holds the last speed it was told)."""
+    """A run of reply text and how to voice it. speed and volume are relative to the agent's configured ones; cue says
+    whether the voice must be told them here (it holds the last ones it was told)."""
 
     text: str
     speed: float = 1.0
     pause_ms: int = 0  # silence before this text
     cue: bool = True
     written: str | None = None  # the reply text this stands for, when the voice says it differently
+    volume: float = 1.0
 
 
 class TagExtractor:
@@ -154,7 +160,8 @@ class DeliveryShaper:
         self.style = style
         self.repeat = repeat
         self.speed = style_speed(style, repeat)
-        self.told = 1.0  # the speed the voice was last told
+        self.volume = STYLE_VOLUMES.get(style, 1.0)
+        self.told = (1.0, 1.0)  # the speed and volume the voice was last told
         self.text = ""  # clean text fed so far
         self.released = 0  # how much of it is in a plan
         self.pauses = set()  # offsets in self.text
@@ -185,6 +192,7 @@ class DeliveryShaper:
             pause_ms = self._pause_ms(start) if start in self.pauses else 0
             if start in self.restyle:
                 self.speed = style_speed(self.restyle[start])
+                self.volume = STYLE_VOLUMES.get(self.restyle[start], 1.0)
             self.pauses.discard(start)
             self.restyle.pop(start, None)
             plan += self._run(start, stop, pause_ms)
@@ -219,8 +227,9 @@ class DeliveryShaper:
     def _spoken(self, text, written, pause_ms):
         if not text:
             return None
-        cue, self.told = self.speed != self.told, self.speed
-        return Spoken(text, self.speed, pause_ms, cue, None if written == text else written)
+        cue, self.told = (self.speed, self.volume) != self.told, (self.speed, self.volume)
+        written = None if written == text else written
+        return Spoken(text, self.speed, pause_ms, cue, written, self.volume)
 
     def _pause_ms(self, offset):
         low, high = PAUSE_MS
@@ -264,17 +273,21 @@ def supports_delivery(provider):
     return provider == "cartesia"
 
 
-def render(plan, provider, base_speed=1.0):
+def _ratio(value, bounds):
+    return f"{min(bounds[1], max(bounds[0], round(value, 2))):g}"
+
+
+def render(plan, provider, base_speed=1.0, base_volume=1.0):
     """What the voice receives for a plan."""
     if not supports_delivery(provider):
         return "".join(spoken.text for spoken in plan)
-    low, high = CARTESIA_SPEED_RANGE
     parts = []
     for spoken in plan:
         if spoken.pause_ms:
             parts.append(f'<break time="{spoken.pause_ms}ms"/>')
         if spoken.cue:
-            parts.append(f'<speed ratio="{min(high, max(low, round(base_speed * spoken.speed, 2))):g}"/>')
+            parts.append(f'<speed ratio="{_ratio(base_speed * spoken.speed, CARTESIA_SPEED_RANGE)}"/>')
+            parts.append(f'<volume ratio="{_ratio(base_volume * spoken.volume, CARTESIA_VOLUME_RANGE)}"/>')
         parts.append(spoken.text)
     return "".join(parts)
 

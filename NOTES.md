@@ -19,6 +19,11 @@ equivalent), a 0.6 s gap, then the reply on sonic-3.6, listened to blind:
 - **Hindi wording matters more than delivery.** A literal translation of "I'm really sorry to hear that" ("मुझे ये
   सुनकर सच में बहुत दुख हुआ") sounded too personal; "मैं आपकी परेशानी समझ सकती हूँ" sounded right, at the same
   pace and pause. In a call the LLM writes these words, following the template's own Hinglish lines.
+- **Softer as well as slower (round 3, v3):** at 0.93 and a 200 ms pause, volume 0.7 was preferred over 0.85 and
+  today's volume, in English and in Hindi alike; pace alone sounded wrong for the moment. The voice followed the
+  volume tag (replies 1.3-4.5 dB quieter). Cartesia's emotion tags were not used: they are beta and English-only,
+  and an emotion read from the sentence would miss a difficulty the caller only told us earlier, so `[empathetic]`
+  sets the volume itself.
 - The differences between the empathetic versions were small. Most of the change from today comes from the words;
   the delivery adds a calmer pace and a short beat after the acknowledgement.
 

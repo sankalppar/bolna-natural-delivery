@@ -121,6 +121,7 @@ def test_only_cartesia_gets_tags(raw):
 def test_pause_amount_and_id_reach_the_voice():
     labelled = "".join(sent_to_voice([LABELLED[0][1]]))
     assert re.search(r'happen\.\s*<break time="\d+ms"/>\s*May', labelled)
+    assert '<volume ratio="1"/>' not in labelled and "<volume ratio=" in labelled  # softer, not only slower
 
     amount = strip_tags("".join(sent_to_voice([AMOUNT])))
     assert "one lakh twenty-four thousand five hundred" in amount and "1,24,500" not in amount
